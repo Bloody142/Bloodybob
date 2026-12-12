@@ -108,6 +108,8 @@ bool SelectManagedDock(int32_t index);
 
 // fleet_actions.cc
 extern const Feature kQueueSwitch;
+extern const Feature kQueueCapacityOverride;
+extern const Feature kFleetStatusEffects;
 extern const Feature kAbilityButtons;
 extern const Feature kOccupiedNodeInspection;
 extern const Feature kRepairSpeedups;

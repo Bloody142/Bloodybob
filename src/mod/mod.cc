@@ -149,6 +149,8 @@ constexpr const Feature* kFeatures[] = {
     &kDockSelection,
     // fleet_actions.cc
     &kQueueSwitch,
+    &kQueueCapacityOverride,
+    &kFleetStatusEffects,
     &kAbilityButtons,
     &kOccupiedNodeInspection,
     &kRepairSpeedups,

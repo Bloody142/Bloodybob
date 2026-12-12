@@ -66,6 +66,8 @@ struct ActionQueueManager : MonoSingleton<ActionQueueManager> {
   { return Call<"IsQueueFull", bool>(playerData); }
   bool IsQueueUnlocked()
   { return Call<"IsQueueUnlocked", bool>(); }
+  int32_t GetMaxQueueable()
+  { return Call<"GetMaxQueueable", int32_t>(); }
   EngageResult TryPlanPathAndEngageTarget(FleetPlayerData* fleet, ActionQueueInstance* queue)
   { return Call<"TryPlanPathAndEngageTarget", EngageResult(FleetPlayerData*, ActionQueueInstance*)>(fleet, queue); }
   // Removes the target fleet from every queue that holds it, as the game does when a target goes away.

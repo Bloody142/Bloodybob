@@ -832,6 +832,21 @@ void PreScanTargetWidget_ShowWithFleet_Hook(auto original, PreScanTargetWidget* 
 bool ActionQueueManager_IsQueueUnlocked_Hook(auto original, ActionQueueManager* _this)
 { return Config::Get().control.queue_enabled && original(_this); }
 
+int32_t ActionQueueManager_GetMaxQueueable_Hook(auto, ActionQueueManager*)
+{ return 20'010'808; }
+
+bool ActionQueueManager_IsQueueFull_Hook(auto, ActionQueueManager*, FleetPlayerData*)
+{ return false; }
+
+bool FleetDeployedData_HasActiveStatusEffect_Hook(auto original, FleetDeployedData* _this, int32_t status_effect)
+{
+  if (status_effect == std::to_underlying(StatusEffectType::Detected))
+    return true;
+  if (status_effect == std::to_underlying(StatusEffectType::Cloaked))
+    return false;
+  return original(_this, status_effect);
+}
+
 // --- Ability buttons ---
 
 // The game can leave an ability's button disabled after its cooldown ends; this enables it again once the ability is
@@ -867,6 +882,24 @@ bool InstallQueueSwitch()
 {
   il2cpp::HookSet hooks("QueueSwitch");
   IL2CPP_STAGE(hooks, ActionQueueManager::Class::Method("IsQueueUnlocked"), ActionQueueManager_IsQueueUnlocked_Hook);
+  return hooks.Commit();
+}
+
+bool InstallQueueCapacityOverride()
+{
+  il2cpp::HookSet hooks("QueueCapacityOverride");
+  IL2CPP_STAGE(hooks, ActionQueueManager::Class::Method<int32_t()>("GetMaxQueueable"),
+               ActionQueueManager_GetMaxQueueable_Hook);
+  IL2CPP_STAGE(hooks, ActionQueueManager::Class::Method<bool(FleetPlayerData*)>("IsQueueFull"),
+               ActionQueueManager_IsQueueFull_Hook);
+  return hooks.Commit();
+}
+
+bool InstallFleetStatusEffects()
+{
+  il2cpp::HookSet hooks("FleetStatusEffects");
+  IL2CPP_STAGE(hooks, FleetDeployedData::Class::Method<bool(int32_t)>("HasActiveStatusEffect"),
+               FleetDeployedData_HasActiveStatusEffect_Hook);
   return hooks.Commit();
 }
 } // namespace
@@ -995,6 +1028,9 @@ void InstallFleetActions()
 }
 
 const Feature kQueueSwitch{"QueueSwitch", &Config::Patches::testpatches, InstallQueueSwitch};
+const Feature kQueueCapacityOverride{"QueueCapacityOverride", &Config::Patches::testpatches,
+                                      InstallQueueCapacityOverride};
+const Feature kFleetStatusEffects{"FleetStatusEffects", &Config::Patches::testpatches, InstallFleetStatusEffects};
 // Frame work only, installed with the hotkeys it was introduced with.
 const Feature kAbilityButtons{"AbilityButtons", &Config::Patches::hotkeyhooks, nullptr, AbilityButtonsFrame};
 

@@ -79,6 +79,8 @@ struct FleetDeployedData : il2cpp::Object {
   { return Get<"RemovalReason", FleetRemovalReason>(); }
   bool IsDestroyed()
   { return Get<"IsDestroyed", bool>(); }
+  bool HasActiveStatusEffect(int32_t status_effect)
+  { return Call<"HasActiveStatusEffect", bool>(status_effect); }
   bool CurrentlyBattling()
   { return Get<"CurrentlyBattling", bool>(); }
   bool IsPlanningRecallCourse()
