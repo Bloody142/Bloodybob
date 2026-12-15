@@ -151,6 +151,26 @@ save_settings = false
 
 [graphics]
 
+# Replace an officer portrait by name. Add more officer_override_<name> keys as needed.
+# Paths may use forward slashes on Windows.
+# officer_override_badgey = "D:/custom/officers/badgey.png"
+
+# Replace a ship's rendered 3D model with ShipModel from a local Unity AssetBundle.
+# Build the bundle for Windows x64 with the game's Unity version. Bundle asset name must be ShipModel.
+# Paths may use forward slashes on Windows.
+# ship_override_vengeance = "D:/custom/ships/venator"
+# Optional Euler adjustment in degrees (X, Y, Z), added on top of the bundle prefab's own rotation.
+# Omit this unless the model needs an extra per-ship adjustment.
+# ship_override_rotation_vengeance = [0.0, 0.0, 0.0]
+
+# Test replacing the Vengeance system-view model with the base Borg Cube. Open a Borg Cube in system view first so
+# the mod can retain its resource for the swap.
+# vengeance_borg_cube_model_test = true
+
+# Enable one visual diagnostic stream at a time to inspect its hierarchy and runtime calls.
+# officer_visual_debug = true
+# ship_visual_debug = true
+
 # Subgroup: Display
 # -----------------
 

@@ -18,6 +18,7 @@
 #include <iterator>
 #include <ranges>
 #include <span>
+#include <iosfwd>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -42,6 +43,11 @@ std::string ClassName(Il2CppClass* klass);
 // Every class of every loaded assembly, for diagnostics that look for classes by shape rather than by name. Walks
 // every image, so call it rarely and on a thread the runtime knows.
 std::vector<Il2CppClass*> AllClasses();
+// Diagnostic helpers used by opt-in runtime tracing.
+void DumpMetadata(std::ostream& output);
+std::string MethodName(const MethodInfo* method);
+void InstallProfiler(void (*enter)(const MethodInfo*), void (*leave)(const MethodInfo*));
+void SetProfilerEnabled(bool enabled);
 // The value of a static, parameterless property on a class found at run time, after its class constructor has run.
 // Null when the class has no such getter, the getter returns a value type, or it throws (reported once).
 Il2CppObject* StaticProperty(Il2CppClass* klass, std::string_view name);

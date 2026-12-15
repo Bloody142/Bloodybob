@@ -89,10 +89,6 @@ void LogBanner()
   spdlog::info("  Cfg: {}", File::Config());
   spdlog::info("  Var: {}", File::Vars());
   spdlog::info("");
-  if constexpr (VERSION_PATCH) {
-    spdlog::warn("*** NOTE: Beta versions may have unexpected bugs and issues");
-    spdlog::info("");
-  }
   spdlog::info("Please see https://github.com/STFC-Mod/mod for latest configuration help,");
   spdlog::info("examples and future releases, or visit the STFC Community Mod discord server");
   spdlog::info("at https://discord.gg/PrpHgs7Vjs");
@@ -196,6 +192,11 @@ constexpr const Feature* kFeatures[] = {
     &kToasts,
     // ui_scale.cc
     &kUiScale,
+    // visual_debug.cc
+    &kVisualDebug,
+    // visual_overrides.cc
+    &kVisualOverrides,
+    &kShipModelOverride,
 // window.cc
 #if _WIN32
     &kFreeResize,

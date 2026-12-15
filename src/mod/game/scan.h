@@ -17,6 +17,9 @@
 
 struct Officer : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "Officer">;
+
+  int64_t Id()
+  { return Get<"Id", int64_t>(); }
 };
 
 // A scanned or own ship as the scan screen shows it.

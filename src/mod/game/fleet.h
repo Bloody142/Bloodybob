@@ -530,6 +530,17 @@ struct FleetMeshSelector : il2cpp::Object {
   { return Get<"LoadedObject", unity::GameObject*>(); }
 };
 
+struct ShipAssetBundleResource : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Engine.AssetBundle.Runtime", "Digit.Client.AssetBundles", "AssetBundleResource">;
+
+  std::string ResourcePath()
+  { return il2cpp::ToUtf8(Get<"ResourcePath", Il2CppString*>()); }
+  std::string Guid()
+  { return il2cpp::ToUtf8(Get<"Guid", Il2CppString*>()); }
+  std::string LoadedAssetName()
+  { return il2cpp::ToUtf8(Get<"LoadedAssetName", Il2CppString*>()); }
+};
+
 struct CourseData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "CourseData">;
 

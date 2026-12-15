@@ -41,6 +41,12 @@ struct Rect {
   float x, y, width, height;
 };
 
+// UnityEngine.Bounds is returned by Renderer.bounds; its second vector is the half-size from the center.
+struct Bounds3 {
+  Vector3 center;
+  Vector3 extents;
+};
+
 // System.TimeSpan: 100 ns ticks.
 struct TimeSpan {
   int64_t ticks;
@@ -161,6 +167,9 @@ struct GameObject : il2cpp::Object {
   { return il2cpp::New<GameObject>(il2cpp::NewString(name)); }
   static GameObject* Find(std::string_view path)
   { return Class::Call<"Find", GameObject*>(il2cpp::NewString(path)); }
+  // UnityEngine.PrimitiveType. Quad is value 5.
+  static GameObject* CreateQuad()
+  { return Class::Call<"CreatePrimitive", GameObject*>(int32_t{5}); }
 };
 
 struct Transform : il2cpp::Object {
@@ -172,10 +181,16 @@ struct Transform : il2cpp::Object {
   { return Get<"parent", Transform*>(); }
   GameObject* gameObject()
   { return Get<"gameObject", GameObject*>(); }
+  Vector3 localPosition()
+  { return Get<"localPosition", Vector3>(); }
   Vector3 localScale()
   { return Get<"localScale", Vector3>(); }
+  Vector3 localEulerAngles()
+  { return Get<"localEulerAngles", Vector3>(); }
   void SetLocalScale(Vector3 value)
   { Set<"localScale">(value); }
+  void SetLocalPosition(Vector3 value)
+  { Set<"localPosition">(value); }
   void SetLocalEulerAngles(Vector3 value)
   { Set<"localEulerAngles">(value); }
 
@@ -340,9 +355,13 @@ struct AnimationCurve : il2cpp::Object {
 struct Shader : il2cpp::Object {
   using Class = il2cpp::Class<"UnityEngine.CoreModule", "UnityEngine", "Shader">;
 
+  static Shader* Find(std::string_view name)
+  { return Class::Call<"Find", Shader*>(il2cpp::NewString(name)); }
   std::string Name()
   { return il2cpp::ToUtf8(Get<"name", Il2CppString*>()); }
 };
+
+struct Texture2D;
 
 struct Material : il2cpp::Object {
   using Class = il2cpp::Class<"UnityEngine.CoreModule", "UnityEngine", "Material">;
@@ -351,10 +370,20 @@ struct Material : il2cpp::Object {
   { return il2cpp::ToUtf8(Get<"name", Il2CppString*>()); }
   Shader* shader()
   { return Get<"shader", Shader*>(); }
+  bool HasProperty(Il2CppString* name)
+  { return Call<"HasProperty", bool>(name); }
+  Texture2D* GetTexture(Il2CppString* name)
+  { return Call<"GetTexture", Texture2D*>(name); }
+  Color GetColor(Il2CppString* name)
+  { return Call<"GetColor", Color>(name); }
+  void SetColor(Il2CppString* name, Color value)
+  { Call<"SetColor">(name, value); }
   float GetFloat(Il2CppString* name)
   { return Call<"GetFloat", float>(name); }
   void SetFloat(Il2CppString* name, float value)
   { Call<"SetFloat">(name, value); }
+  void SetTexture(Il2CppString* name, Texture2D* texture)
+  { Call<"SetTexture">(name, texture); }
 };
 
 struct Renderer : Component {
@@ -362,6 +391,15 @@ struct Renderer : Component {
 
   il2cpp::Array<Material*>* sharedMaterials()
   { return Get<"sharedMaterials", il2cpp::Array<Material*>*>(); }
+  Bounds3 bounds()
+  { return Get<"bounds", Bounds3>(); }
+};
+
+struct Collider : Component {
+  using Class = il2cpp::Class<"UnityEngine.PhysicsModule", "UnityEngine", "Collider">;
+
+  void SetEnabled(bool value)
+  { Set<"enabled">(value); }
 };
 
 struct Canvas : Behaviour {

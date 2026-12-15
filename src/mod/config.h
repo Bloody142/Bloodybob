@@ -8,13 +8,13 @@
 #include "shortcuts.h"
 
 #include <toml++/impl/forward_declarations.hpp>
-
 #include <array>
 #include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Which categories of game data are uploaded, globally ([sync]) or for one target ([sync.targets.<name>]).
@@ -266,6 +266,24 @@ public:
     bool loader_transition_black = false;
     // A PNG to use instead of the embedded loading image.
     std::string loader_image;
+    // Image path for the local Vengeance decal and general officer portrait overrides.
+    std::string ship_decal_image;
+    // Ordered selector/path pairs from graphics.officer_override_<Name> settings.
+    std::vector<std::pair<std::string, std::string>> officer_overrides;
+    // Ordered selector/bundle-path pairs from graphics.ship_override_<Name> settings.
+    std::vector<std::pair<std::string, std::string>> ship_model_overrides;
+    // Ordered selector/Euler rotation pairs from graphics.ship_override_rotation_<Name> settings.
+    std::vector<std::pair<std::string, std::array<float, 3>>> ship_model_override_rotations;
+    // Vengeance decal size as a fraction of hull width, and its horizontal offset as fractions of hull width/length.
+    float ship_decal_size      = 0.16f;
+    float ship_decal_offset_x  = 0.0f;
+    float ship_decal_offset_z  = 0.20f;
+    float ship_decal_lift      = -0.01f;
+    // Test by substituting the Vengeance system-view resource with the base Borg Cube resource.
+    bool vengeance_borg_cube_model_test = false;
+    // Split verbose local diagnostics so inspecting one visual type doesn't scan and log the other.
+    bool        officer_visual_debug = false;
+    bool        ship_visual_debug    = false;
     float       loader_logo_scale      = 1.0f;
     bool        loader_tip_enabled     = true;
     bool        galactic_anomaly_timer = false;

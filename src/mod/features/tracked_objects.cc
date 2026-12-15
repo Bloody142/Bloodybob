@@ -8,6 +8,7 @@
 #include "game/inventory.h"
 #include "game/navigation.h"
 #include "game/officers.h"
+#include "game/scan.h"
 #include "game/ui.h"
 #include "game/viewers.h"
 
@@ -36,6 +37,7 @@ bool InstallObjectTracker()
   unity::Track<MissionsObjectViewerWidget>();
   unity::Track<NavigationInteractionUIViewController>();
   unity::Track<OfficerAssignmentViewController>();
+  unity::Track<OfficerWidget>();
   unity::Track<PreScanTargetWidget>();
   unity::Track<ShipManagementScreenStateViewController>();
   unity::Track<ShipManagementViewController>();

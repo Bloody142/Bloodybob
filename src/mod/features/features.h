@@ -221,6 +221,13 @@ extern const Feature kObjectTracker;
 
 // ui_scale.cc
 extern const Feature kUiScale;
+
+// visual_debug.cc
+extern const Feature kVisualDebug;
+
+// visual_overrides.cc
+extern const Feature kVisualOverrides;
+extern const Feature kShipModelOverride;
 // Steps the interface, ship or viewer scale by ui_scale_step (the viewer by a quarter of it), until the next
 // settings reload.
 void AdjustUiScale(bool up);

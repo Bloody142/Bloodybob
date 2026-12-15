@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -23,6 +24,7 @@
 #include <optional>
 #include <ranges>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 namespace
@@ -387,7 +389,7 @@ toml::table TimerFileValue(const toml::table& file)
 }
 
 // Detached sync workers can still read during static teardown, so the publication slot lives until process exit.
-auto& sync_config = *new std::shared_ptr<const Config::Sync>{std::make_shared<const Config::Sync>()};
+auto& sync_config = *new std::atomic<std::shared_ptr<const Config::Sync>>{std::make_shared<const Config::Sync>()};
 
 // The settings file, or nullopt after a warning that says why it could not be read and what happens `instead`.
 std::optional<toml::table> ReadSettingsFile(std::string_view instead)
@@ -544,12 +546,12 @@ std::unique_ptr<Config> Config::Parse(const toml::table& file, toml::table& effe
 }
 
 std::shared_ptr<const Config::Sync> Config::Sync::Get()
-{ return std::atomic_load_explicit(&sync_config, std::memory_order_acquire); }
+{ return sync_config.load(std::memory_order_acquire); }
 
 void Config::Activate(std::unique_ptr<Config> next)
 {
   Shortcut::Set(std::move(next->shortcuts_));
-  std::atomic_store_explicit(&sync_config, next->sync_, std::memory_order_release);
+  sync_config.store(next->sync_, std::memory_order_release);
   current_config = std::move(next);
 }
 
@@ -794,6 +796,147 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
     r.Record("graphics", "loader_transition_black", true);
   }
   r.Read("graphics", "loader_image", g.loader_image);
+  r.Read("graphics", "ship_decal_image", g.ship_decal_image);
+  r.Retired("graphics.badgey_portrait_image", "use graphics.officer_override_badgey instead");
+  struct OfficerOverrideSetting
+  {
+    size_t      line;
+    size_t      column;
+    std::string selector;
+    std::string path;
+  };
+  std::vector<OfficerOverrideSetting> override_settings;
+  auto add_override = [&](std::string selector, const toml::node& node, std::string_view setting_name) {
+    const auto path = node.value<std::string>();
+    if (!path || path->empty() || selector.empty()) {
+      spdlog::warn("invalid config value graphics.{}: expected an officer name and image path", setting_name);
+      return false;
+    }
+    const auto position = node.source().begin;
+    override_settings.push_back({position.line, position.column, std::move(selector), *path});
+    return true;
+  };
+  if (const auto* graphics_table = file["graphics"].as_table()) {
+    auto& effective_overrides = *r.EffectiveSection("graphics").emplace<toml::table>("officer_overrides").first->second.as_table();
+    constexpr std::string_view prefix = "officer_override_";
+    for (const auto& [key, node] : *graphics_table) {
+      const auto name = key.str();
+      if (name.starts_with(prefix)) {
+        if (add_override(std::string(name.substr(prefix.size())), node, name))
+          r.Record("graphics", name, *node.value<std::string>());
+      } else if (name == "officer_overrides") {
+        if (const auto* aliases = node.as_table())
+          for (const auto& [alias, value] : *aliases) {
+            if (add_override(std::string(alias.str()), value, "officer_overrides." + std::string(alias.str())))
+              effective_overrides.insert_or_assign(std::string(alias.str()), *value.value<std::string>());
+          }
+      }
+    }
+  }
+  std::ranges::sort(override_settings, [](const auto& left, const auto& right) {
+    return std::tie(left.line, left.column) < std::tie(right.line, right.column);
+  });
+  for (auto& setting : override_settings)
+    g.officer_overrides.emplace_back(std::move(setting.selector), std::move(setting.path));
+  struct ShipOverrideSetting
+  {
+    size_t      line;
+    size_t      column;
+    std::string selector;
+    std::string path;
+  };
+  std::vector<ShipOverrideSetting> ship_override_settings;
+  struct ShipOverrideRotationSetting
+  {
+    size_t               line;
+    size_t               column;
+    std::string          selector;
+    std::array<float, 3> rotation;
+  };
+  std::vector<ShipOverrideRotationSetting> ship_override_rotation_settings;
+  if (const auto* graphics_table = file["graphics"].as_table()) {
+    constexpr std::string_view prefix = "ship_override_";
+    constexpr std::string_view rotation_prefix = "ship_override_rotation_";
+    for (const auto& [key, node] : *graphics_table) {
+      const auto name = key.str();
+      if (name.starts_with(rotation_prefix)) {
+        const auto* values = node.as_array();
+        std::array<float, 3> rotation{};
+        bool valid = values && values->size() == rotation.size();
+        if (valid) {
+          for (size_t i = 0; i < rotation.size(); ++i) {
+            const auto value = (*values)[i].value<double>();
+            if (!value) {
+              valid = false;
+              break;
+            }
+            rotation[i] = static_cast<float>(*value);
+          }
+        }
+        const auto selector = name.substr(rotation_prefix.size());
+        if (!valid || selector.empty()) {
+          spdlog::warn("invalid config value graphics.{}: expected three Euler angles [x, y, z] in degrees", name);
+          continue;
+        }
+        const auto position = node.source().begin;
+        ship_override_rotation_settings.push_back(
+            {position.line, position.column, std::string(selector), rotation});
+        r.EffectiveSection("graphics").insert_or_assign(name, toml::array{rotation[0], rotation[1], rotation[2]});
+        continue;
+      }
+      if (!name.starts_with(prefix))
+        continue;
+      const auto path = node.value<std::string>();
+      const auto selector = name.substr(prefix.size());
+      if (!path || path->empty() || selector.empty()) {
+        spdlog::warn("invalid config value graphics.{}: expected a ship name and AssetBundle path", name);
+        continue;
+      }
+      const auto position = node.source().begin;
+      ship_override_settings.push_back({position.line, position.column, std::string(selector), *path});
+      r.Record("graphics", name, *path);
+    }
+  }
+  std::ranges::sort(ship_override_settings, [](const auto& left, const auto& right) {
+    return std::tie(left.line, left.column) < std::tie(right.line, right.column);
+  });
+
+  const auto normalize_selector = [](std::string_view value) {
+    std::string normalized;
+    for (const unsigned char character : value)
+      if (std::isalnum(character))
+        normalized += static_cast<char>(std::tolower(character));
+    return normalized;
+  };
+  for (auto rotation = ship_override_rotation_settings.begin(); rotation != ship_override_rotation_settings.end();) {
+    const auto normalized_rotation = normalize_selector(rotation->selector);
+    const bool has_model_override = std::ranges::any_of(ship_override_settings, [&](const auto& ship_override) {
+      return normalize_selector(ship_override.selector) == normalized_rotation;
+    });
+    if (!has_model_override) {
+      spdlog::warn("config graphics.ship_override_rotation_{} is ignored: no ship_override_{} setting is configured",
+                   rotation->selector, rotation->selector);
+      r.EffectiveSection("graphics").erase("ship_override_rotation_" + rotation->selector);
+      rotation = ship_override_rotation_settings.erase(rotation);
+    } else {
+      ++rotation;
+    }
+  }
+  for (auto& setting : ship_override_settings)
+    g.ship_model_overrides.emplace_back(std::move(setting.selector), std::move(setting.path));
+  std::ranges::sort(ship_override_rotation_settings, [](const auto& left, const auto& right) {
+    return std::tie(left.line, left.column) < std::tie(right.line, right.column);
+  });
+  for (auto& setting : ship_override_rotation_settings)
+    g.ship_model_override_rotations.emplace_back(std::move(setting.selector), setting.rotation);
+  r.Read("graphics", "ship_decal_size", g.ship_decal_size);
+  r.Read("graphics", "ship_decal_offset_x", g.ship_decal_offset_x);
+  r.Read("graphics", "ship_decal_offset_z", g.ship_decal_offset_z);
+  r.Read("graphics", "ship_decal_lift", g.ship_decal_lift);
+  r.Read("graphics", "vengeance_borg_cube_model_test", g.vengeance_borg_cube_model_test);
+  r.Retired("graphics.visual_debug", "use graphics.officer_visual_debug and graphics.ship_visual_debug instead");
+  r.Read("graphics", "officer_visual_debug", g.officer_visual_debug);
+  r.Read("graphics", "ship_visual_debug", g.ship_visual_debug);
   r.Read("graphics", "loader_logo_scale", g.loader_logo_scale);
   r.Read("graphics", "loader_tip_enabled", g.loader_tip_enabled);
   r.Read("graphics", "galactic_anomaly_timer", g.galactic_anomaly_timer);
