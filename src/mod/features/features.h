@@ -190,6 +190,15 @@ extern const Feature kLoadingTips;
 extern const Feature kMissionHud;
 extern const Feature kDailyClaimFilter;
 
+namespace unity
+{
+struct Button;
+}
+
+// Shared by LowerDecks and OrbitMenus.
+bool InstallButtonPointerClick();
+bool QueueOrbitRightClick(unity::Button* button);
+
 // officers.cc
 extern const Feature kOfficerSort;
 extern const Feature kLowerDecks;

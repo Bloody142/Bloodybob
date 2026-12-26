@@ -1040,10 +1040,18 @@ officer_sort = true
 orbit_menu_left = true
 
 # Replace the view buttons in the bottom right corner with one button that opens a ring of views, such as Galaxy and Haven.
+# Right-click the corner button to open Galaxy from System, or System from Galaxy or either station view.
 orbit_menu_right = true
 
-# Use the mod's Galaxy action (G) instead of the game's native action (Ctrl+G).
-orbit_galaxy_shortcut = false
+# Restore the last Galaxy (G) or System (H) view when choosing it from the Orbit menu.
+orbit_menu_restore_view = false
+
+# Restore the last Galaxy (G) or System (H) view when right-clicking the bottom-right Orbit button.
+orbit_right_click_restore_view = false
+
+# Shift+right-click the bottom-right Orbit button to switch between Exterior and Interior.
+# From other views, open Exterior first (false) or Interior first (true).
+orbit_station_interior_first = false
 
 # Add a Can build checkbox to hide ship hulls without all required blueprints.
 ship_can_build = true

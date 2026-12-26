@@ -1183,6 +1183,8 @@ unity::Button* FleetBelowDeckAssignButton(ShipManagementViewController* screen)
 // screen's Assign Officers button. Every other button clicks as it would.
 void Button_OnPointerClick_Hook(auto original, unity::Button* _this, unity::PointerEventData* data)
 {
+  if (data && data->button() == unity::PointerEventData::InputButton::Right && QueueOrbitRightClick(_this))
+    return;
   const auto row = std::ranges::find_if(fleet_below_deck_rows, [&](const FleetBelowDeckRow& each) {
     return each.cover.Get<unity::Button>() == _this;
   });
@@ -1259,8 +1261,7 @@ bool InstallLowerDecks()
   il2cpp::HookSet hooks("LowerDecks");
   IL2CPP_STAGE(hooks, bind, TargetInfoWidget_OnDidBindContext_Hook);
   IL2CPP_STAGE(hooks, FleetOfficersWidget::Class::Method("SetWidgetData", 0), FleetOfficersWidget_SetWidgetData_Hook);
-  IL2CPP_STAGE(hooks, unity::Button::Class::Method("OnPointerClick", 1), Button_OnPointerClick_Hook);
-  return hooks.Commit();
+  return InstallButtonPointerClick() && hooks.Commit();
 }
 
 // --- Reset buttons ---
@@ -1732,6 +1733,16 @@ bool InstallOfficerUnavailable()
 void ResetOfficerUnavailable()
 { officer_unavailable_faded.clear(); }
 } // namespace
+
+bool InstallButtonPointerClick()
+{
+  static const bool installed = [] {
+    il2cpp::HookSet hooks("ButtonPointerClick");
+    IL2CPP_STAGE(hooks, unity::Button::Class::Method("OnPointerClick", 1), Button_OnPointerClick_Hook);
+    return hooks.Commit();
+  }();
+  return installed;
+}
 
 const Feature kOfficerSort{"OfficerSort", &Config::Patches::officersorthooks, InstallOfficerSort};
 const Feature kLowerDecks{"LowerDecks", &Config::Patches::lowerdeckshooks, InstallLowerDecks, LowerDecksFrame};

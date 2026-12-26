@@ -139,6 +139,8 @@ constexpr int   kOrbitSortOrder = 30000;
 // Presses on the parts that are not items.
 constexpr int kOrbitRootPress    = -1;
 constexpr int kOrbitOutsidePress = -2;
+constexpr int kOrbitQuickPress   = -3;
+constexpr int kOrbitStationPress = -4;
 
 struct OrbitButton {
   il2cpp::GcHandle rect, frame, button, icon, label;
@@ -628,6 +630,35 @@ void SetOrbitMenuOpen(OrbitMenu& menu, bool open)
     panel->SetActive(false);
 }
 
+void OpenOrbitView(OrbitMenu& menu, Action destination, bool restore)
+{
+  if (menu.open)
+    SetOrbitMenuOpen(menu, false);
+  if (restore) {
+    OpenScreen(destination);
+    return;
+  }
+  if (destination == Action::kShowGalaxy) {
+    OpenScreen(Action::kNativeShortcutGalaxy);
+    return;
+  }
+  // The right corner reuses its buttons. Resolve System from the current binding on each click.
+  auto* object = menu.corner.Get<ThumbMenuViewController>()->gameObject();
+  if (!object)
+    return;
+  for (auto* widget : il2cpp::Items(object->GetComponentsInChildren<SectionChangeActionWidget>(false))) {
+    auto* context = widget ? widget->Context() : nullptr;
+    auto* action  = context ? context->As<SectionChangeAction>() : nullptr;
+    if (action && action->sectionID() == SectionID::Navigation_System) {
+      auto* button = widget->button();
+      if (unity::ActiveAndEnabled(button) && button->IsInteractable())
+        button->Press();
+      return;
+    }
+  }
+  NavigationSectionManager::ChangeNavigationSection(SectionID::Navigation_System);
+}
+
 void RunOrbitItem(OrbitMenu& menu, const OrbitItem& item)
 {
   if (item.action == Action::kToggleAutoConfirmInstantWarp) {
@@ -635,9 +666,8 @@ void RunOrbitItem(OrbitMenu& menu, const OrbitItem& item)
     CycleInstantWarpConfirmation();
     return;
   }
-  if (item.action == Action::kShowGalaxy) {
-    SetOrbitMenuOpen(menu, false);
-    OpenScreen(Config::Get().ui.orbit_galaxy_shortcut ? Action::kShowGalaxy : Action::kNativeShortcutGalaxy);
+  if (item.action == Action::kShowGalaxy || item.action == Action::kShowSystem) {
+    OpenOrbitView(menu, item.action, Config::Get().ui.orbit_menu_restore_view);
     return;
   }
   auto* game   = OrbitGameButton(menu, item.game_button);
@@ -649,15 +679,39 @@ void RunOrbitItem(OrbitMenu& menu, const OrbitItem& item)
     OpenScreen(item.action);
 }
 
+Action OrbitStationView(SectionID current, bool interior_first)
+{
+  if (current == SectionID::Starbase_Exterior)
+    return Action::kShowStationInterior;
+  if (current == SectionID::Starbase_Interior)
+    return Action::kShowStationExterior;
+  return interior_first ? Action::kShowStationInterior : Action::kShowStationExterior;
+}
+
 void UpdateOrbitMenu(OrbitMenu& menu, std::optional<int> pressed)
 {
-  if (menu.open) {
+  if (menu.open || pressed == kOrbitQuickPress || pressed == kOrbitStationPress) {
     auto* sections = Hub::Sections();
     if (!CanvasController::OnScreen(menu.corner.Get<ThumbMenuViewController>()) || !sections
-        || sections->IsSectionChangeInProgress() || sections->CurrentSection() != menu.opened_in) {
-      SetOrbitMenuOpen(menu, false);
+        || sections->IsSectionChangeInProgress() || (menu.open && sections->CurrentSection() != menu.opened_in)) {
+      if (menu.open)
+        SetOrbitMenuOpen(menu, false);
       return;
     }
+  }
+  if (pressed == kOrbitStationPress) {
+    if (menu.open)
+      SetOrbitMenuOpen(menu, false);
+    OpenScreen(OrbitStationView(Hub::CurrentSection(), Config::Get().ui.orbit_station_interior_first));
+    return;
+  }
+  if (pressed == kOrbitQuickPress) {
+    if (menu.right && Hub::IsInSystemOrGalaxyOrStarbase()) {
+      const auto target = Hub::CurrentSection() == SectionID::Navigation_System ? Action::kShowGalaxy
+                                                                              : Action::kShowSystem;
+      OpenOrbitView(menu, target, Config::Get().ui.orbit_right_click_restore_view);
+    }
+    return;
   }
   if (pressed == kOrbitRootPress)
     SetOrbitMenuOpen(menu, !menu.open);
@@ -721,12 +775,30 @@ void ResetOrbitMenus()
 
 bool InstallOrbitMenus()
 {
-  if (orbit_click.Initialize(InstanceMethodLike<LocaleTextContext>(IL2CPP_TYPE_VOID, {}).Info(), OrbitClicked))
+  if (orbit_click.Initialize(InstanceMethodLike<LocaleTextContext>(IL2CPP_TYPE_VOID, {}).Info(), OrbitClicked)) {
+    if (!InstallButtonPointerClick())
+      spdlog::warn("[OrbitMenus] right-click navigation unavailable");
     return true;
+  }
   spdlog::warn("[OrbitMenus] the game has no method to model a button press on");
   return false;
 }
 } // namespace
+
+bool QueueOrbitRightClick(unity::Button* button)
+{
+  for (const auto& menu : orbit_menus) {
+    if (menu.right && menu.root.button.Get<unity::Button>() == button && button->IsInteractable()) {
+      // Capture Shift at click time, before the next frame dispatches the press.
+      unity::Key::Poll();
+      const bool shift =
+          unity::Key::Pressed(unity::KeyCode::LeftShift) || unity::Key::Pressed(unity::KeyCode::RightShift);
+      orbit_press = OrbitPress{menu.id, shift ? kOrbitStationPress : kOrbitQuickPress};
+      return true;
+    }
+  }
+  return false;
+}
 
 // Needs the object tracker to find the corners.
 const Feature kOrbitMenus{"OrbitMenus", &Config::Patches::objecttracker, InstallOrbitMenus, OrbitMenusFrame,

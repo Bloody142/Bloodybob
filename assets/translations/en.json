@@ -126,9 +126,17 @@
         "label": "Left orbit menu",
         "help": "Replace the Alliance and Inbox buttons with one button that opens a ring of shortcuts."
       },
-      "orbit_galaxy_shortcut": {
-        "label": "Use Galaxy shortcut in orbit menu",
-        "help": "Use the mod's Galaxy action (G) instead of the game's native action (Ctrl+G)."
+      "orbit_menu_restore_view": {
+        "label": "Restore last view from Orbit menu",
+        "help": "Restore the last Galaxy (G) or System (H) view when choosing it from the Orbit menu."
+      },
+      "orbit_right_click_restore_view": {
+        "label": "Restore last view on Orbit right-click",
+        "help": "Restore the last Galaxy (G) or System (H) view when right-clicking the bottom-right Orbit button."
+      },
+      "orbit_station_interior_first": {
+        "label": "Orbit Shift+right-click: Interior first",
+        "help": "Shift+right-click switches station views. Enable to open Interior first from System or Galaxy."
       },
       "orbit_menu_right": {
         "label": "Right orbit menu",
