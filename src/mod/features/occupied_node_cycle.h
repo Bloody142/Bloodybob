@@ -1,5 +1,7 @@
 #pragma once
 
+#include "translations.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -41,32 +43,44 @@ struct AutoOpen {
 };
 
 // Keep identities, never pooled viewers or managed contexts, between frames.
-// The view cycles cargo, ship strength, then the node's own mining card, and back to cargo.
+// Visit both occupant views in the chosen order, then return to the node's mining card.
 struct Cycle {
   using Clock = std::chrono::steady_clock;
-  enum class Phase { kIdle, kAwaitLoot, kLoot, kStrength, kAwaitMining, kMining };
+  enum class Phase { kIdle, kAwaitLoot, kAwaitStrength, kLoot, kStrength, kAwaitMining, kMining };
   Phase             phase = Phase::kIdle;
   Address           address;
   int64_t           node = 0, occupant = 0;
+  bool              cargo_first = true;
   Clock::time_point deadline{};
 
   bool Active() const
   { return phase != Phase::kIdle; }
+  bool AwaitingOccupant() const
+  { return phase == Phase::kAwaitLoot || phase == Phase::kAwaitStrength; }
   bool Pending() const
-  { return phase == Phase::kAwaitLoot || phase == Phase::kAwaitMining; }
+  { return AwaitingOccupant() || phase == Phase::kAwaitMining; }
   void Clear()
   { *this = {}; }
 
-  bool Begin(Address origin, int64_t node_id, int64_t fleet_id, Clock::time_point now)
+  bool Begin(Address origin, int64_t node_id, int64_t fleet_id, Clock::time_point now, bool start_with_cargo)
   {
     Clear();
     if (origin.system <= 0 || node_id <= 0 || fleet_id <= 0 || node_id == fleet_id)
       return false;
-    address  = origin;
-    node     = node_id;
-    occupant = fleet_id;
-    Wait(Phase::kAwaitLoot, now);
+    address     = origin;
+    node        = node_id;
+    occupant    = fleet_id;
+    cargo_first = start_with_cargo;
+    Wait(cargo_first ? Phase::kAwaitLoot : Phase::kAwaitStrength, now);
     return true;
+  }
+
+  Phase NextFromOccupant(bool cargo_shown) const
+  {
+    if (cargo_shown)
+      return cargo_first ? Phase::kStrength : Phase::kAwaitMining;
+    // Keep a manual cargo close on the first view from counting as a shortcut step.
+    return cargo_first && phase == Phase::kStrength ? Phase::kAwaitMining : Phase::kAwaitLoot;
   }
 
   void Wait(Phase next, Clock::time_point now)
@@ -113,10 +127,14 @@ inline std::string ShortDuration(double seconds)
 
 // The node's mining data as one line for the occupant's card: "Parsteel | 12,345 left | 1,200/h | 3h 05m".
 // The rate and time are left out when unknown.
-inline std::string MiningLine(std::string_view resource, int64_t remaining, int64_t per_hour, double seconds_left)
+// `left` is how the amount left is written, for a translation.
+inline std::string MiningLine(std::string_view resource, int64_t remaining, int64_t per_hour, double seconds_left,
+                              std::string_view left = "{{amount}} left")
 {
   std::string line(resource.empty() ? "Mining" : resource);
-  line += " | " + GroupedNumber(static_cast<uint64_t>(std::max<int64_t>(remaining, 0))) + " left";
+  line +=
+      " | "
+      + translations::Fill(left, {{"amount", GroupedNumber(static_cast<uint64_t>(std::max<int64_t>(remaining, 0)))}});
   if (per_hour > 0)
     line += " | " + GroupedNumber(static_cast<uint64_t>(per_hour)) + "/h";
   if (const auto time = ShortDuration(seconds_left); !time.empty())

@@ -23,7 +23,7 @@ struct MissionsHudViewController : il2cpp::Object {
 struct FactionInformation : il2cpp::Object {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.HUD", "FactionInformation">;
 
-  // TextLocalizer components, one per system name label.
+  // TextLocalizer components, one per system name label. SetSystemNameContext(context, parameters) fills them.
   il2cpp::List<unity::Component*>* systemName()
   { return Field<"_systemName", il2cpp::List<unity::Component*>*>(); }
 };
@@ -60,6 +60,12 @@ struct HudAllianceAndNewsViewController : il2cpp::Object {
 
   unity::Component* chestPromotion()
   { return Field<"_chestPromotion", unity::Component*>(); }
+};
+
+// The large and small button in a bottom corner of the HUD: Alliance and Inbox on the left, the view buttons on the
+// right. One instance for each corner.
+struct ThumbMenuViewController : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.HUD", "ThumbMenuViewController">;
 };
 
 struct GalacticAnomaliesManager : MonoSingleton<GalacticAnomaliesManager> {

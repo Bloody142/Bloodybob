@@ -367,7 +367,7 @@ std::pair<size_t, size_t> ApplyUnlitSystemViewMaterials(unity::GameObject* model
         continue;
       }
 
-      auto* texture = static_cast<unity::Texture2D*>(nullptr);
+      auto* texture = static_cast<unity::Texture*>(nullptr);
       std::string texture_property = "<none>";
       auto* texture_properties = source->Call<"GetTexturePropertyNames", il2cpp::Array<Il2CppString*>*>();
       std::string property_names;
