@@ -5,6 +5,7 @@
 
 #include "config.h"
 #include "features/features.h"
+#include "features/haven_actions.h"
 
 #include "game/camera.h"
 #include "game/haven.h"
@@ -360,10 +361,15 @@ void AddHavenNameBacking(unity::GameObject* object, unity::Image* pill)
 // The name, under the arc so it follows the building and the arc's own fading: a backing like the buttons' pills,
 // holding text drawn like the arc's button text a size larger. Returns the text. Null while that text is not up yet;
 // the next frame tries again.
-unity::TMP_Text* CreateHavenNameLabel(PlanetaryActionsWidget* widget, unity::RectTransform* menu)
+unity::TMP_Text* CreateHavenNameLabel(PlanetaryActionsWidget* widget, unity::RectTransform* menu,
+                                      bool decoration = false)
 {
   unity::Transform* owner = nullptr;
-  auto*             style = HavenNameStyle(widget, menu, owner);
+  auto*             style = widget ? HavenNameStyle(widget, menu, owner) : nullptr;
+  if (!style && decoration) {
+    owner = menu;
+    style = HavenTextWithFont(menu->gameObject());
+  }
   auto*             font  = style ? style->font() : nullptr;
   if (!font) {
     static bool reported = false;
@@ -374,7 +380,8 @@ unity::TMP_Text* CreateHavenNameLabel(PlanetaryActionsWidget* widget, unity::Rec
   }
 
   il2cpp::GcHandle panel, part;
-  auto*            panel_rect = unity::CreateUiObject("CommunityMod_HavenBuildingName", menu, panel);
+  auto* panel_rect = unity::CreateUiObject(decoration ? "LocalDecorationName" : "CommunityMod_HavenBuildingName",
+                                           menu, panel);
   if (!panel_rect)
     return nullptr;
   AddHavenNameBacking(panel.Get<unity::GameObject>(), HavenPillBehind(style, owner));
@@ -396,8 +403,10 @@ unity::TMP_Text* CreateHavenNameLabel(PlanetaryActionsWidget* widget, unity::Rec
   label->SetEnableWordWrapping(false);
   label->SetOverflowMode(unity::TMP_Text::Overflow::Overflow);
   label->SetRaycastTarget(false);
-  haven_name_label     = il2cpp::GcHandle::Strong(label);
-  haven_named_building = 0;
+  if (!decoration) {
+    haven_name_label     = il2cpp::GcHandle::Strong(label);
+    haven_named_building = 0;
+  }
   return label;
 }
 
@@ -572,6 +581,17 @@ void PlanetaryActionsWidget_ShowActionMenu_Hook(auto original, PlanetaryActionsW
                                                 Il2CppDelegate* OnDenied)
 {
   original(_this, buildingData, moduleVisual, menuMode, OnConfirm, OnDenied);
+  auto& actions = CurrentHavenActions();
+  actions.widget = il2cpp::GcHandle::Weak(_this);
+  actions.building = buildingData ? buildingData->BuildingId() : 0;
+  actions.placing = menuMode == PlanetaryActionMenuMode::PlacementConfirmation;
+  auto* visual = reinterpret_cast<il2cpp::Object*>(moduleVisual);
+  auto* transform = HavenTransformOf(visual);
+  if (!transform && visual)
+    if (auto* object = visual->As<unity::GameObject>())
+      transform = object->transform();
+  actions.visual = transform ? il2cpp::GcHandle::Weak(transform) : il2cpp::GcHandle{};
+
   // While a building is being placed, the arc holds Confirm and Cancel instead.
   haven_actions_widget =
       menuMode == PlanetaryActionMenuMode::Selection ? il2cpp::GcHandle::Weak(_this) : il2cpp::GcHandle();
@@ -580,6 +600,8 @@ void PlanetaryActionsWidget_ShowActionMenu_Hook(auto original, PlanetaryActionsW
 void PlanetaryActionsWidget_HideActionMenu_Hook(auto original, PlanetaryActionsWidget* _this)
 {
   original(_this);
+  if (CurrentHavenActions().widget.Get() == _this)
+    CurrentHavenActions() = {};
   haven_actions_widget.Reset();
 }
 
@@ -612,6 +634,84 @@ bool InstallHavenBuildingName()
   return hooks.Commit();
 }
 } // namespace
+
+void UpdateHavenDecorationName(unity::RectTransform* button, PlanetaryActionsWidget* widget, std::string_view name)
+{
+  // The Remove button owns this label, so it disappears with selection, including during a drag.
+  static auto& cached = *new il2cpp::GcHandle;
+  auto* label = cached.Get<unity::TMP_Text>();
+  auto* backing = unity::Alive(label) ? label->ParentObject() : nullptr;
+  if (backing && backing->transform()->parent() != button) backing = nullptr;
+  if (!Config::Get().ui.show_haven_building_name) {
+    if (backing && backing->activeSelf()) backing->SetActive(false);
+    return;
+  }
+  if (!backing) {
+    label = CreateHavenNameLabel(widget, button, true);
+    if (!label) return;
+    cached = il2cpp::GcHandle::Strong(label);
+    backing = label->ParentObject();
+    if (!backing) return;
+    label->SetText(name);
+    const float size = label->fontSize();
+    auto* rect = backing->GetComponent<unity::RectTransform>();
+    if (rect)
+      rect->Place({.5f,1}, {.5f,1}, {.5f,0}, {label->preferredWidth()+2.f*size, 1.9f*size}, {0,.25f*size});
+  }
+  if (!backing->activeSelf()) backing->SetActive(true);
+}
+
+void AddHavenActionCaption(unity::RectTransform* button, unity::Transform* source, unity::Transform* fallback,
+                           std::string_view caption, bool useSourceText)
+{
+  auto* widget = source ? source->gameObject()->GetComponent<GenericButtonWidget>() : nullptr;
+  auto* localizer = widget ? widget->mainText() : nullptr;
+  auto* target = unity::Alive(localizer) ? localizer->Target() : nullptr;
+  auto* style = target ? target->As<unity::TMP_Text>() : nullptr;
+  if ((!style || !style->font()) && source) style = HavenTextWithFont(source->gameObject());
+  std::string localized;
+  if (style && useSourceText) {
+    localized = il2cpp::ToUtf8(style->Get<"text", Il2CppString*>());
+    if (!localized.empty() && localized.size() < 48 && !localized.contains('{'))
+      caption = localized;
+  }
+  if (!style && fallback) {
+    source = fallback;
+    style = HavenTextWithFont(source->gameObject());
+  }
+  if (!style) return;
+
+  il2cpp::GcHandle backing, text;
+  auto* pill = unity::CreateUiObject("Caption", button, backing);
+  if (!pill) return;
+  auto* rect = unity::CreateUiObject("Label", pill, text);
+  auto* label = rect ? text.Get<unity::GameObject>()->AddComponent<unity::TextMeshProUGUI>() : nullptr;
+  if (!label) return;
+  AddHavenNameBacking(backing.Get<unity::GameObject>(), HavenPillBehind(style, source));
+  pill->Place({-.25f,-.58f}, {1.25f,-.14f}, {.5f,.5f}, {}, {});
+  rect->Place({.04f,0}, {.96f,1}, {.5f,.5f}, {}, {});
+  label->SetFont(style->font());
+  if (auto* material = style->fontSharedMaterial()) label->SetFontSharedMaterial(material);
+  label->SetFontStyle(style->fontStyle());
+  label->SetColor(style->color());
+  label->SetAlignment(unity::TMP_Text::Alignment::Center);
+  label->SetEnableWordWrapping(false);
+  // Match the native label's rendered size in the destination canvas. Independent auto-sizing
+  // otherwise enlarges short captions and shrinks long ones even with the same font asset.
+  auto* parent = button->parent();
+  auto* from = style->transform();
+  const auto origin = parent->InverseTransformPoint(from->TransformPoint({0,0,0}));
+  const auto top = parent->InverseTransformPoint(from->TransformPoint({0,style->fontSize(),0}));
+  const float size = std::hypot(top.x-origin.x, top.y-origin.y);
+  label->SetEnableAutoSizing(false);
+  label->SetFontSize(size > 0.f ? size : style->fontSize());
+  CopyHavenCaptionMetrics(label, style);
+  label->SetOverflowMode(unity::TMP_Text::Overflow::Overflow);
+  label->SetRaycastTarget(false);
+  label->SetText(caption);
+  text.Get<unity::GameObject>()->SetActive(true);
+  backing.Get<unity::GameObject>()->SetActive(true);
+}
 
 void PrepareHavenRoads(unity::GameObject* root)
 {

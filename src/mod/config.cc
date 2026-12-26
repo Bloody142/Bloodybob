@@ -886,7 +886,11 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("graphics", "ui_scale_ship", g.ui_scale_ship);
   r.Read("graphics", "ui_scale_viewer", g.ui_scale_viewer);
   r.Read("graphics", "zoom", g.zoom);
-  r.Read("graphics", "use_haven_winter_theme", g.use_haven_winter_theme);
+  static constexpr Choice<HavenStyle> themes[] = {
+      {"default", HavenStyle::Default}, {"winter", HavenStyle::Winter}, {"fall", HavenStyle::Fall},
+      {"summer", HavenStyle::Summer}, {"spring", HavenStyle::Spring}, {"stargate", HavenStyle::Stargate},
+      {"halloween", HavenStyle::Fall}, {"", HavenStyle::Default}};
+  r.Choose("graphics", "haven_theme", g.haven_theme, themes);
   r.ReadValid("graphics", "haven_zoom", g.haven_zoom, [](float v) { return std::isfinite(v) && v >= 0.0f; });
   r.ReadValid("graphics", "interior_zoom_scale", g.interior_zoom_scale,
               [](float v) { return std::isfinite(v) && v >= 1.0f; });
@@ -1162,6 +1166,9 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("ui", "tech_search", u.tech_search);
   r.Read("ui", "orbit_menu_left", u.orbit_menu_left);
   r.Read("ui", "orbit_menu_right", u.orbit_menu_right);
+  r.ReadRenamed("ui", "orbit_menu_restore_view", "orbit_galaxy_shortcut", u.orbit_menu_restore_view);
+  r.Read("ui", "orbit_right_click_restore_view", u.orbit_right_click_restore_view);
+  r.Read("ui", "orbit_station_interior_first", u.orbit_station_interior_first);
   r.ReadRenamed("ui", "format_cargo_values", "cargo_format", u.format_cargo_values);
   r.Read("ui", "new_cosmetics_first", u.new_cosmetics_first);
   r.Read("ui", "officer_sort", u.officer_sort);

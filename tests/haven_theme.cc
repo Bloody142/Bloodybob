@@ -1,4 +1,5 @@
 #include "haven/bundle.h"
+#include "haven/decoration_selection.h"
 #include "haven/snow.h"
 #include "haven/texture.h"
 #include "haven/theme_file.h"
@@ -135,6 +136,10 @@ void TestBuiltIn()
     if (file.name.ends_with(".mesh")) {
       const auto model = ReadHavenThemeModel(file.bytes);
       assert(model && !model->triangles.empty());
+    } else if (file.name.ends_with(".png")) {
+      assert(file.bytes.size() > 33 && std::memcmp(file.bytes.data(), "\x89PNG\r\n\x1a\n", 8) == 0);
+      assert(std::memcmp(file.bytes.data() + 12, "IHDR", 4) == 0);
+      assert(std::memcmp(file.bytes.data() + file.bytes.size() - 8, "IEND", 4) == 0);
     } else {
       assert(file.name.ends_with(".dds") && ReadHavenThemeImage(file.bytes));
     }
@@ -525,6 +530,79 @@ void TestPainting()
 
 int main()
 {
+  static_assert(haven::ActionButtons(false, false, false) == std::array{false, false, false, false});
+  static_assert(haven::ActionButtons(false, false, true) == std::array{false, false, true, false});
+  static_assert(haven::ActionButtons(false, true, false) == std::array{false, false, false, true});
+  static_assert(haven::ActionButtons(true, false, false) == std::array{true, true, true, false});
+
+  static_assert(haven::ActionButtons(false, true, true) == std::array{false, false, true, false});
+  static_assert(haven::BlockMapPress(true, false, false));
+  static_assert(haven::BlockMapPress(false, true, false));
+  static_assert(!haven::BlockMapPress(false, false, false));
+  static_assert(!haven::BlockMapPress(false, true, true));
+  static_assert(haven::DismissBuilding(true, false, true, true));
+  static_assert(haven::DismissBuilding(true, false, false, true));
+  static_assert(!haven::DismissBuilding(true, true, true, true));
+  static_assert(!haven::DismissBuilding(false, false, true, true));
+  static_assert(haven::ActionSlot(3, false, false) == 0.f);
+  static_assert(haven::ActionSlot(1, true, false) == 0.f);
+  static_assert(haven::ActionSlot(2, false, true) == 1.f);
+  constexpr auto blocked = haven::Feedback(true, true, false);
+  static_assert(blocked.blocked && !blocked.accept && !blocked.showParticles);
+  constexpr auto valid = haven::Feedback(true, true, true);
+  static_assert(!valid.blocked && valid.accept && valid.showParticles);
+  constexpr auto selected = haven::Feedback(false, true, false);
+  static_assert(!selected.blocked && !selected.accept && selected.showParticles);
+  static_assert(!haven::Feedback(true, false, true).accept);
+  haven::PreviewRotation rotation;
+  rotation.Begin(17, 270);
+  rotation.Rotate();
+  assert(rotation.changed && rotation.degrees == 0);
+  rotation.Begin(17, 270);
+  assert(rotation.degrees == 0);
+  rotation.Rotate();
+  assert(rotation.degrees == 90);
+  rotation.Begin(23, 180);
+  assert(!rotation.changed && rotation.degrees == 180);
+
+  haven::GateGrab grab;
+  grab.Start(120.25f, 90.5f, 108.f, 54.f);
+  assert((grab.Base(120.25f, 90.5f) == std::array{108.f, 54.f}));
+  assert((grab.Base(120.75f, 89.25f) == std::array{108.5f, 52.75f}));
+  grab.Start(88.f, 42.f, 106.f, 61.f);
+  assert((grab.Base(81.f, 43.f) == std::array{99.f, 62.f}));
+
+  haven::DecorationSelection gesture;
+  gesture.Arm(true, 20, 20);
+  assert(!gesture.BeginDrag(true, 26, 20, 100.f));
+  assert(gesture.BeginDrag(true, 26, 28, 100.f));
+  gesture.Arm(true, 20, 20);
+  assert(!gesture.BeginDrag(true, 20, 20, 0.f));
+  assert(!gesture.BeginDrag(false, 40, 40, 100.f));
+  assert(!gesture.armed);
+
+  haven::DecorationSelection selection;
+  selection.Press(0, 10, 10);
+  assert(selection.index == 0 && !selection.BeginDrag(true, 90, 90));
+  selection.Press(0, 10, 10);
+  assert(!selection.BeginDrag(true, 13, 14));
+  assert(!selection.BeginDrag(false, 20, 20));
+  assert(!selection.BeginDrag(true, 20, 20));
+  selection.Press(0, 10, 10);
+  assert(selection.BeginDrag(true, 16, 10));
+  assert(!selection.BeginDrag(true, 17, 10));
+  selection.Press(1, 10, 10);
+  assert(selection.index == 1 && !selection.BeginDrag(true, 30, 30));
+  selection.Press(-1, 10, 10);
+  assert(selection.index == -1);
+  selection.Arm(false, 10, 10);
+  assert(!selection.BeginDrag(true, 90, 90));
+  selection.Arm(true, 10, 10);
+  assert(!selection.BeginDrag(false, 10, 10));
+  selection.Arm(true, 10, 10);
+  assert(selection.BeginDrag(true, 10, 20));
+  assert(selection.index == -1);
+
   TestDxt1();
   TestDxt5();
   TestRefused();

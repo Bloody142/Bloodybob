@@ -264,6 +264,8 @@ namespace
   };
 
   // --- Choices ---
+  const std::vector<std::string_view> kThemeLabels{"Default", "Winter", "Fall", "Summer", "Spring", "Stargate"};
+  const std::vector<std::string_view> kThemeValues{"default", "winter", "fall", "summer", "spring", "stargate"};
 
   const std::vector<std::string_view> kHudLabels{"Auto", "Always", "Never"};
   const std::vector<std::string_view> kHudValues{"auto", "always", "never"};
@@ -371,8 +373,8 @@ namespace
                "Scale of the ship and officer viewers."),
         NUMBER(kInterface, graphics, fr_scale, "Planet backdrop scale", kRestart, "x", 0.5f, 4.0f, 0.1f,
                "Scale of the system planet backdrop."),
-        TOGGLE(kInterface, graphics, use_haven_winter_theme, "Haven winter theme", kLive,
-               "Cover the Haven in snow, with frozen water, Christmas trees and falling snowflakes."),
+        CHOICE(kInterface, graphics, haven_theme, "Haven theme", kLive, kThemeLabels, kThemeValues,
+               "In your Haven, choose Deploy > Decoration > Stargate, click the ground and press Accept. Use Rotate or F10 during placement or movement. Changes are local."),
 #if _WIN32
         TOGGLE(kInterface, graphics, allow_cursor, "Allow cursor changes", kLive,
                "Let the game replace the mouse cursor."),
@@ -382,6 +384,12 @@ namespace
                "Replace the Alliance and Inbox buttons with one button that opens a ring of shortcuts."),
         TOGGLE(kInterface, ui, orbit_menu_right, "Right orbit menu", kLive,
                "Replace the system, galaxy and station buttons with one button that opens a ring of views."),
+        TOGGLE(kInterface, ui, orbit_menu_restore_view, "Restore last view from Orbit menu", kLive,
+               "Restore the last Galaxy (G) or System (H) view when choosing it from the Orbit menu."),
+        TOGGLE(kInterface, ui, orbit_right_click_restore_view, "Restore last view on Orbit right-click", kLive,
+               "Restore the last Galaxy (G) or System (H) view when right-clicking the bottom-right Orbit button."),
+        TOGGLE(kInterface, ui, orbit_station_interior_first, "Orbit Shift+right-click: Interior first", kLive,
+               "Shift+right-click switches station views. Enable to open Interior first from System or Galaxy."),
         TOGGLE(kInterface, ui, only_show_first_popup, "Show only the first popup", kLive,
                "Show the first popup advert and suppress the rest."),
         TOGGLE(kInterface, ui, focus_search, "Search-focus shortcut", kLive,

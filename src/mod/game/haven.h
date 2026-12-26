@@ -3,6 +3,7 @@
 // Haven (the planetary base): its help history, and the arc of actions shown round a selected building. Haven's
 // camera uses the bindings in camera.h.
 
+#include "fleet.h"
 #include "ui.h"
 
 #include <il2cpp/il2cpp.h>
@@ -26,10 +27,101 @@ struct FogVolume : unity::Component {
   { return Field<"fogParticleSystem", unity::Component*>(); }
 };
 
+enum class PlanetaryMapInteractionMode : int32_t {
+  Idle = 0,
+  SelectedBuilding = 1,
+  DraggingBuilding = 2,
+  PanningMap = 3,
+};
+
+struct PlanetaryCameraInteractionCoordinator : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryBaseMap",
+                              "PlanetaryCameraInteractionCoordinator">;
+
+  void ApplyInteractionMode(PlanetaryMapInteractionMode mode)
+  { Call<"ApplyInteractionMode", void(PlanetaryMapInteractionMode)>(mode); }
+};
+
+struct PlanetaryBaseModuleDragDriver : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryBaseMap",
+                              "PlanetaryBaseModuleDragDriver">;
+
+  float thresholdSquared()
+  { return Field<"_dragThresholdPow", float>(); }
+};
+
+struct PlanetaryMapInteractionController : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryBaseMap",
+                              "PlanetaryMapInteractionController">;
+
+  PlanetaryCameraInteractionCoordinator* cameraCoordinator()
+  { return Field<"_cameraInteractionCoordinator", PlanetaryCameraInteractionCoordinator*>(); }
+  PlanetaryBaseModuleDragDriver* dragDriver()
+  { return Field<"_dragDriver", PlanetaryBaseModuleDragDriver*>(); }
+  PlanetaryMapInteractionMode mode()
+  { return Get<"Mode", PlanetaryMapInteractionMode>(); }
+};
+
+struct PlanetaryBuildingPlacementContext : il2cpp::Object {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryStarbase",
+                              "PlanetaryBuildingPlacementContext">;
+  int64_t buildingId()
+  { return Get<"BuildingId", int64_t>(); }
+  bool valid()
+  { return Get<"IsPlacementValid", bool>(); }
+};
+
+// The arrow and footprint effect is separate from the manager's building selection.
+struct PlanetarySelectedBuildingVfxController : unity::Behaviour {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryStarbase",
+                              "PlanetarySelectedBuildingVfxController">;
+
+  void SetScale(unity::Vector2 scale, int32_t footprint)
+  { Call<"SetScale", void(unity::Vector2, int32_t)>(scale, footprint); }
+  unity::Transform* particleRoot()
+  { return Field<"_particleRoot", unity::Transform*>(); }
+  void SetPlacementValidity(bool valid)
+  { Call<"SetPlacementValidity">(valid); }
+};
+
+struct PlanetarySelectedBuildingVfxVisual : il2cpp::Object {
+  using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryStarbase",
+                              "PlanetarySelectedBuildingVfxVisual">;
+
+  bool EnsureInstance()
+  { return Call<"EnsureInstance", bool>(); }
+  unity::GameObject* instance()
+  { return Field<"_instance", unity::GameObject*>(); }
+  PlanetarySelectedBuildingVfxController* controller()
+  { return Field<"_vfxController", PlanetarySelectedBuildingVfxController*>(); }
+  void Dispose()
+  { Call<"Dispose">(); }
+};
+
 // Loads and holds the Haven's ground and buildings. The loading screen stays until get_AreInitialVisualsReady says so.
 struct PlanetaryStarbaseManager : unity::Component {
   using Class =
       il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase.PlanetaryStarbase", "PlanetaryStarbaseManager">;
+
+  int64_t selectedBuildingId()
+  { return Get<"CurrentSelectedBuildingId", int64_t>(); }
+  void ClearSelection()
+  { Call<"ClearSelection">(); }
+  void HideActionMenu()
+  { Call<"HideActionMenu">(); }
+  float selectionScale()
+  { return Field<"_selectedBuildingVfxScalePerGridCell", float>(); }
+  PlanetarySelectedBuildingVfxVisual* NewSelectionEffect()
+  {
+    auto* resource = Field<"_selectedBuildingVfxResource", ShipAssetBundleResource*>();
+    return resource ? il2cpp::New<PlanetarySelectedBuildingVfxVisual>(resource, selectionScale()) : nullptr;
+  }
+  bool hasActivePlacement()
+  { return Get<"HasActivePlacement", bool>(); }
+  PlanetaryBuildingPlacementContext* placement()
+  { return Field<"_activePlacementContext", PlanetaryBuildingPlacementContext*>(); }
+  unity::Component* deployingModule()
+  { return Field<"_deployingModuleVisual", unity::Component*>(); }
 
   // The object that everything visible is loaded under, or null while no Haven is shown.
   static unity::GameObject* Visuals()
@@ -82,6 +174,16 @@ enum class PlanetaryActionMenuMode : int32_t {
   PlacementConfirmation = 1,
 };
 
+// The labels on the placement dialog share a material but can override its spacing and weight.
+inline void CopyHavenCaptionMetrics(unity::TMP_Text* label, unity::TMP_Text* source)
+{
+  label->Set<"fontWeight">(source->Get<"fontWeight", int32_t>());
+  label->Set<"characterSpacing">(source->Get<"characterSpacing", float>());
+  label->Set<"wordSpacing">(source->Get<"wordSpacing", float>());
+  label->Set<"extraPadding">(source->Get<"extraPadding", bool>());
+  label->Set<"isRightToLeftText">(source->Get<"isRightToLeftText", bool>());
+}
+
 // The arc of buttons (Upgrade, Retrieve, Dismantle, Details) round a selected Haven building, or Confirm and Cancel
 // while one is being placed. One instance, opened by ShowActionMenu and closed by HideActionMenu.
 struct PlanetaryActionsWidget : Widget<PlanetaryBaseBuildingData> {
@@ -89,6 +191,12 @@ struct PlanetaryActionsWidget : Widget<PlanetaryBaseBuildingData> {
 
   unity::RectTransform* transformActionMenu()
   { return Field<"_transformActionMenu", unity::RectTransform*>(); }
+  unity::Component* trackedModule()
+  { return Field<"_cacheModuleVisual", unity::Component*>(); }
+  GenericButtonWidget* buttonConfirm()
+  { return Field<"_buttonConfirm", GenericButtonWidget*>(); }
+  GenericButtonWidget* buttonDenied()
+  { return Field<"_buttonDenied", GenericButtonWidget*>(); }
   GenericButtonWidget* buttonDetail()
   { return Field<"_buttonDetail", GenericButtonWidget*>(); }
   GenericButtonWidget* buttonUpgrade()

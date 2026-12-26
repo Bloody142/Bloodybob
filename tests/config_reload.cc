@@ -194,6 +194,51 @@ int main()
     Check(Config::Reload() && !Config::Get().graphics.mirror_space_timer,
           "a newly added explicit false takes precedence over a temporary true");
 
+    const auto* theme = mod_settings::FindRow("mod.graphics.haven_theme");
+    Check(theme && std::get<mod_settings::Choice>(theme->control).labels.size() == 6, "CodexLIVES has six Haven themes");
+    write_bytes("[control]\nsave_settings = true\n[graphics]\nhaven_theme = 'default'\n");
+    Check(Config::Reload() && mod_settings::ChoiceValue(*theme) == 0, "the selector reads Default from TOML");
+    Check(mod_settings::SetChoice(*theme, 1) && Config::Get().graphics.haven_theme == HavenStyle::Winter,
+          "Winter applies live");
+    Check(Config::Reload() && mod_settings::ChoiceValue(*theme) == 1, "Winter survives a reload");
+    const auto saved_theme = toml::parse_file(path.string());
+    const auto theme_vars  = toml::parse_file((directory / vars_name).string());
+    Check(saved_theme["graphics"]["haven_theme"].value_or(std::string{}) == "winter"
+              && theme_vars["graphics"]["haven_theme"].value_or(std::string{}) == "winter",
+          "the settings and runtime vars agree on the Haven theme");
+    Check(mod_settings::SetChoice(*theme, 0) && Config::Get().graphics.haven_theme == HavenStyle::Default,
+          "Default restores the original Haven live");
+
+    const auto* menu  = mod_settings::FindRow("mod.ui.orbit_menu_restore_view");
+    const auto* click = mod_settings::FindRow("mod.ui.orbit_right_click_restore_view");
+    const auto orbit_modes = [](bool ring, bool right_click) {
+      return Config::Get().ui.orbit_menu_restore_view == ring
+             && Config::Get().ui.orbit_right_click_restore_view == right_click;
+    };
+    write_bytes("[ui]\norbit_galaxy_shortcut = true\n");
+    Check(Config::Reload() && orbit_modes(true, false), "legacy Galaxy setting applies to the ring only");
+    write_bytes("[ui]\norbit_galaxy_shortcut = true\norbit_menu_restore_view = false\n"
+                "orbit_right_click_restore_view = true\n");
+    Check(Config::Reload() && orbit_modes(false, true), "explicit Orbit settings override the legacy setting");
+
+    write_bytes("[ui]\n");
+    Check(Config::Reload() && orbit_modes(false, false), "both Orbit controls default to native navigation");
+    Check(click && mod_settings::SetToggle(*click, true) && orbit_modes(false, true), "restore on right-click only");
+    Check(menu && mod_settings::SetToggle(*menu, true) && orbit_modes(true, true), "restore on both controls");
+    Check(click && mod_settings::SetToggle(*click, false) && orbit_modes(true, false), "restore from menu only");
+    Check(Config::Reload() && orbit_modes(true, false), "session Orbit choices survive an unchanged reload");
+    Check(menu && mod_settings::SetToggle(*menu, false) && orbit_modes(false, false), "back to native live");
+
+    const auto* station = mod_settings::FindRow("mod.ui.orbit_station_interior_first");
+    Check(!Config::Get().ui.orbit_station_interior_first, "Orbit starts at Exterior by default");
+    Check(station && mod_settings::SetToggle(*station, true) && Config::Get().ui.orbit_station_interior_first
+              && orbit_modes(false, false),
+          "Interior first applies live independently of Orbit camera settings");
+    write_bytes("[ui]\norbit_station_interior_first = false\n");
+    Check(Config::Reload() && !Config::Get().ui.orbit_station_interior_first, "file can restore Exterior first");
+    write_bytes("[ui]\norbit_station_interior_first = true\n");
+    Check(Config::Reload() && Config::Get().ui.orbit_station_interior_first, "file can select Interior first");
+
     const auto* protection = mod_settings::FindRow("mod.control.primary_protects_queue");
     Check(protection != nullptr, "queue protection is available in Mod Settings");
     const std::string queue_original = "# keep queue comment\n[control]\nsave_settings = false\n";

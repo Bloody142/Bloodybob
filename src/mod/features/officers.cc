@@ -778,6 +778,11 @@ struct FleetBelowDeckRow {
     il2cpp::GcHandle rect;
     unity::Vector2   position;
   };
+  // One of the action bar's buttons, and whether it was shown when the screen was laid out.
+  struct Action {
+    il2cpp::GcHandle object;
+    bool             shown;
+  };
 
   il2cpp::GcHandle              widget;
   il2cpp::GcHandle              holder;
@@ -785,6 +790,7 @@ struct FleetBelowDeckRow {
   // The button over the tiles that takes their clicks.
   il2cpp::GcHandle              cover;
   std::vector<Moved>            moved;
+  std::vector<Action>           actions;
   // The fleet and seats the row shows, held weakly, so a refresh that changes neither keeps it.
   il2cpp::GcHandle              fleet;
   std::vector<BelowDeckSeat>    seats;
@@ -808,10 +814,26 @@ struct FleetBelowDeckRow {
     holder.Reset();
     tiles.clear();
     cover.Reset();
+    actions.clear();
     fleet.Reset();
     seats.clear();
     placed        = false;
     settle_frames = start_frames = 0;
+  }
+  // The action bar shows other buttons than it was laid out for: a docked, a warping and a mining ship each have their
+  // own. With none shown, the bar or the whole screen is hidden, and the layout stays for when it is back.
+  bool ActionsChanged() const
+  {
+    bool any = false, changed = false;
+    for (const auto& action : actions) {
+      auto* object = action.object.Get<unity::GameObject>();
+      if (!unity::Alive(object))
+        continue;
+      const bool shown = object->activeInHierarchy();
+      any |= shown;
+      changed |= shown != action.shown;
+    }
+    return any && changed;
   }
   // Puts back what was moved.
   void Restore()
@@ -953,20 +975,30 @@ const char* AddFleetBelowDeckRow(FleetBelowDeckRow& row, FleetOfficersWidget* wi
   std::vector<unity::RectTransform*>          buttons;
   std::vector<FleetBelowDeckArea::Corners>    button_corners;
   float                                       row_top = -1e9f;
-  for (auto* button : il2cpp::Items(bar ? bar->gameObject()->GetComponentsInChildren<unity::Button>(false) : nullptr)) {
+  float                                       button_height = 0;
+  row.actions.clear();
+  for (auto* button : il2cpp::Items(bar ? bar->gameObject()->GetComponentsInChildren<unity::Button>(true) : nullptr)) {
     auto* rect = unity::Alive(button) ? BelowDeckRectOf(button) : nullptr;
     if (!rect)
+      continue;
+    const bool shown = rect->gameObject()->activeInHierarchy();
+    row.actions.push_back({il2cpp::GcHandle::Weak(rect->gameObject()), shown});
+    if (!shown)
       continue;
     const auto corners = FleetBelowDeckCorners(rect, space);
     if (corners.second.x - corners.first.x > width && corners.second.y <= bridge.bottom) {
       buttons.push_back(rect);
       button_corners.push_back(corners);
-      row_top = std::max(row_top, corners.second.y);
+      if (corners.second.y > row_top) {
+        row_top       = corners.second.y;
+        button_height = corners.second.y - corners.first.y;
+      }
     }
   }
+  // Buttons side by side need not line up exactly: a mining ship's LOCATE sits slightly under its RECALL.
   FleetBelowDeckArea button_row;
   for (const auto& corners : button_corners)
-    if (corners.second.y >= row_top - 1)
+    if (corners.second.y >= row_top - button_height / 2)
       button_row.Add(corners);
   static bool reported_buttons = false;
   if (button_row.Empty() && !std::exchange(reported_buttons, true))
@@ -1088,6 +1120,13 @@ void FleetBelowDecksFrame(bool enabled)
   std::erase_if(fleet_below_deck_rows, [](const FleetBelowDeckRow& row) { return !unity::Alive(row.Widget()); });
   for (auto& row : fleet_below_deck_rows) {
     auto* widget = row.Widget();
+    if (row.placed && row.ActionsChanged()) {
+      auto* fleet = widget->Context();
+      row.ClearOfficers();
+      row.fleet         = il2cpp::GcHandle::Weak(fleet);
+      row.seats         = FleetBelowDeckSeats(widget);
+      row.settle_frames = kBelowDeckSettleFrames;
+    }
     if (row.settle_frames > 0 && --row.settle_frames == 0) {
       if (const char* failure = AddFleetBelowDeckRow(row, widget)) {
         row.ClearOfficers();
@@ -1144,6 +1183,8 @@ unity::Button* FleetBelowDeckAssignButton(ShipManagementViewController* screen)
 // screen's Assign Officers button. Every other button clicks as it would.
 void Button_OnPointerClick_Hook(auto original, unity::Button* _this, unity::PointerEventData* data)
 {
+  if (data && data->button() == unity::PointerEventData::InputButton::Right && QueueOrbitRightClick(_this))
+    return;
   const auto row = std::ranges::find_if(fleet_below_deck_rows, [&](const FleetBelowDeckRow& each) {
     return each.cover.Get<unity::Button>() == _this;
   });
@@ -1220,8 +1261,7 @@ bool InstallLowerDecks()
   il2cpp::HookSet hooks("LowerDecks");
   IL2CPP_STAGE(hooks, bind, TargetInfoWidget_OnDidBindContext_Hook);
   IL2CPP_STAGE(hooks, FleetOfficersWidget::Class::Method("SetWidgetData", 0), FleetOfficersWidget_SetWidgetData_Hook);
-  IL2CPP_STAGE(hooks, unity::Button::Class::Method("OnPointerClick", 1), Button_OnPointerClick_Hook);
-  return hooks.Commit();
+  return InstallButtonPointerClick() && hooks.Commit();
 }
 
 // --- Reset buttons ---
@@ -1693,6 +1733,16 @@ bool InstallOfficerUnavailable()
 void ResetOfficerUnavailable()
 { officer_unavailable_faded.clear(); }
 } // namespace
+
+bool InstallButtonPointerClick()
+{
+  static const bool installed = [] {
+    il2cpp::HookSet hooks("ButtonPointerClick");
+    IL2CPP_STAGE(hooks, unity::Button::Class::Method("OnPointerClick", 1), Button_OnPointerClick_Hook);
+    return hooks.Commit();
+  }();
+  return installed;
+}
 
 const Feature kOfficerSort{"OfficerSort", &Config::Patches::officersorthooks, InstallOfficerSort};
 const Feature kLowerDecks{"LowerDecks", &Config::Patches::lowerdeckshooks, InstallLowerDecks, LowerDecksFrame};

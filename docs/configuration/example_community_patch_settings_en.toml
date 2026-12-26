@@ -160,6 +160,13 @@ save_settings = false
 #  <[===========================================================================================================================]>
 
 [graphics]
+# default, winter, fall, summer, spring, stargate
+# Your Haven, any theme: Deploy > Decoration > Stargate, click the ground, then Accept.
+# Click a placed gate to select or remove it. Drag it after selection, then Accept or Cancel.
+# Rotate appears only during placement or movement. Rotation is local.
+# F6/F7/F8 remain optional placement/cancel/remove shortcuts. F10 also rotates.
+# Local layout in haven_decorations_<owner hash>.txt. Blocked gates stay saved but hidden.
+haven_theme = "default"
 
 # Replace an officer portrait by name. Add more officer_override_<name> keys as needed.
 # Paths may use forward slashes on Windows.
@@ -294,10 +301,6 @@ default_system_zoom = 1750.0
 
 # Galaxy-view panning speed multiplier.
 galaxy_pan_speed = 1
-
-# Cover your Haven in snow, with frozen water, Christmas trees and falling snowflakes.
-# Only you see it.
-use_haven_winter_theme = false
 
 # Maximum zoom-out distance in Haven; 0 preserves native behavior.
 haven_zoom = 4000.0
@@ -1060,7 +1063,18 @@ officer_sort = true
 orbit_menu_left = true
 
 # Replace the view buttons in the bottom right corner with one button that opens a ring of views, such as Galaxy and Haven.
+# Right-click the corner button to open Galaxy from System, or System from Galaxy or either station view.
 orbit_menu_right = true
+
+# Restore the last Galaxy (G) or System (H) view when choosing it from the Orbit menu.
+orbit_menu_restore_view = false
+
+# Restore the last Galaxy (G) or System (H) view when right-clicking the bottom-right Orbit button.
+orbit_right_click_restore_view = false
+
+# Shift+right-click the bottom-right Orbit button to switch between Exterior and Interior.
+# From other views, open Exterior first (false) or Interior first (true).
+orbit_station_interior_first = false
 
 # Add a Can build checkbox to hide ship hulls without all required blueprints.
 ship_can_build = true

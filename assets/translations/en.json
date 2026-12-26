@@ -37,6 +37,11 @@
     "warp": "Warp",
     "jump": "Jump",
     "default": "Default",
+    "winter": "Winter",
+    "fall": "Fall",
+    "summer": "Summer",
+    "spring": "Spring",
+    "stargate": "Stargate",
     "info": "Info",
     "success": "Success",
     "warning": "Warning",
@@ -125,6 +130,18 @@
       "orbit_menu_left": {
         "label": "Left orbit menu",
         "help": "Replace the Alliance and Inbox buttons with one button that opens a ring of shortcuts."
+      },
+      "orbit_menu_restore_view": {
+        "label": "Restore last view from Orbit menu",
+        "help": "Restore the last Galaxy (G) or System (H) view when choosing it from the Orbit menu."
+      },
+      "orbit_right_click_restore_view": {
+        "label": "Restore last view on Orbit right-click",
+        "help": "Restore the last Galaxy (G) or System (H) view when right-clicking the bottom-right Orbit button."
+      },
+      "orbit_station_interior_first": {
+        "label": "Orbit Shift+right-click: Interior first",
+        "help": "Shift+right-click switches station views. Enable to open Interior first from System or Galaxy."
       },
       "orbit_menu_right": {
         "label": "Right orbit menu",
@@ -492,9 +509,9 @@
         "label": "Planet backdrop scale",
         "help": "Scale of the system planet backdrop."
       },
-      "use_haven_winter_theme": {
-        "label": "Haven winter theme",
-        "help": "Cover the Haven in snow, with frozen water, Christmas trees and falling snowflakes."
+      "haven_theme": {
+        "label": "Haven theme",
+        "help": "In your Haven, choose Deploy > Decoration > Stargate, click the ground and press Accept. Use Rotate or F10 during placement or movement. Changes are local."
       },
       "galactic_anomaly_timer": {
         "label": "Galactic Anomaly timer",

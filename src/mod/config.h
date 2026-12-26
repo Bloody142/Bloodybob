@@ -109,6 +109,8 @@ enum class NotificationSound : uint8_t {
 // The cue's name as the settings file writes it: "success".
 std::string_view NotificationSoundName(NotificationSound sound);
 
+enum class HavenStyle { Default, Winter, Fall, Summer, Spring, Stargate };
+
 enum class MissionHudVisibility {
   kAuto,
   kAlways,
@@ -266,8 +268,7 @@ public:
     // The farthest system zoom; presets and zoom shortcuts are in the same unit.
     float zoom       = 5000.0f;
     float haven_zoom = 4000.0f;
-    // Snow, Christmas trees and ice in the Haven.
-    bool use_haven_winter_theme = true;
+    HavenStyle haven_theme = HavenStyle::Default;
     // A multiple of the station interior's own zoom-out distance, at least 1.
     float             interior_zoom_scale = 2.0f;
     float             fr_scale            = 2.0f;
@@ -411,6 +412,11 @@ public:
     // Fold the buttons in a bottom corner of the HUD into one, which opens a ring: shortcuts left, views right.
     bool orbit_menu_left  = true;
     bool orbit_menu_right = true;
+    // Restore the last Galaxy or System view independently for the ring and the right corner button.
+    bool orbit_menu_restore_view        = false;
+    bool orbit_right_click_restore_view = false;
+    // Shift+right-click alternates station views. This picks the first view when away from the station.
+    bool orbit_station_interior_first = false;
     // Abbreviated cargo values use cargo_significant_decimals.
     bool format_cargo_values = true;
     // Lists the avatars, frames and player titles that show the game's "new" marker first on the selection screen.
