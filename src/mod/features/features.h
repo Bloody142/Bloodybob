@@ -153,6 +153,7 @@ extern const Feature kForbiddenTechShipName;
 extern const Feature kGameConfigOverrides;
 
 // haven.cc
+extern const Feature kHavenRoads;
 extern const Feature kHavenZoom;
 extern const Feature kHavenHistory;
 extern const Feature kHavenBuildingName;
@@ -160,9 +161,17 @@ namespace unity
 {
 struct GameObject;
 } // namespace unity
-// Keeps the roads under `root`, which holds the Haven's visuals, drawn above the ground from the first frame on. The
-// zoom's own check comes too late for that.
+// Keeps the roads under `root`, which holds the Haven's visuals, drawn above the ground, and the scenery below them
+// and the buildings hidden, from the first frame on. The features' own checks come too late for that.
 void PrepareHavenRoads(unity::GameObject* root);
+
+// haven_painted.cc
+namespace painted_haven
+{
+bool FollowHavenThemeSetting();
+bool ApplyHavenTheme(unity::GameObject* root, bool loading);
+void WeatherFrame(bool inside, bool refresh);
+} // namespace painted_haven
 
 // haven_theme.cc
 extern const Feature kHavenTheme;

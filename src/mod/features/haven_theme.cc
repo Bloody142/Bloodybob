@@ -1,9 +1,4 @@
-// [graphics] haven_theme selects reversible scenery. Winter adds snowy ground, frozen water, firs and Christmas
-// trees in place of the purple and golden growth, a snowstorm in place of the fog, falling snowflakes, and snow on
-// buildings, roads and rocks. That last part is painted on the game's own textures, on threads of its own, from the
-// asset bundles the game has downloaded; the rest is built into the mod. Nothing on disk changes: the theme goes onto
-// the game's objects while the Haven is open, and comes off when the setting is turned off. The Haven's loading screen
-// waits for it.
+// Shared Haven loading, local decorations and seasonal scenery. The painted looks live in haven_painted.cc.
 
 #include "config.h"
 #include "features/features.h"
@@ -209,30 +204,6 @@ struct HavenThemeRepaint {
   std::vector<HavenThemeValue> originals;
 };
 
-// What the game thread and the painting threads share.
-struct HavenPainting {
-  // Where the game may keep its bundles; fixed before the threads start.
-  std::vector<std::filesystem::path> caches;
-
-  std::mutex              mutex;
-  std::condition_variable changed;
-  // From here on guarded by the mutex.
-  bool                                    stop    = false;
-  bool                                    scan    = true; // a thread must look for bundles
-  bool                                    scanned = false;
-  std::set<std::string>                   names; // what can be painted
-  std::deque<std::string>                 wanted;
-  std::map<std::string, HavenThemeImage>  done;
-  std::shared_ptr<const HavenSnowPainter> painter;
-  std::set<std::string>                   claimed; // painted or being painted
-  std::set<std::string>                   failed;
-  int                                     busy = 0; // threads that are searching or painting
-
-  // Nothing asked for is still to come.
-  bool Settled() const
-  { return scanned && !scan && busy == 0 && wanted.empty() && done.empty(); }
-};
-
 // The gate is scenery owned by the deck. Never insert it into the game's
 // inventory, placement grid, selection manager or pending building actions.
 struct GateCell {
@@ -353,14 +324,8 @@ struct HavenTheme {
   std::vector<il2cpp::GcHandle> gate_renderers;
 
   il2cpp::GcHandle palette, garden;
-  HavenStyle style = HavenStyle::Default;
-  bool on = false;
-  // Snow painted on the game's textures, by their names. An empty handle is still being painted.
-  std::shared_ptr<HavenPainting>          painting;
-  std::map<std::string, il2cpp::GcHandle> painted;
-  // Textures that were not found, and whether some have not been searched for again.
-  std::set<std::string> missed;
-  bool                  search = false;
+  HavenStyle style = HavenStyle::kDefault;
+  bool painted = false;
   // Created when something first needs them.
   std::unordered_map<std::string_view, il2cpp::GcHandle>      textures;
   std::unordered_map<const HavenThemeMesh*, il2cpp::GcHandle> meshes;
@@ -385,7 +350,7 @@ unity::Mesh* CreateHavenMesh(const HavenThemeModel& model)
 
 std::span<const uint8_t> HavenFileBytes(std::string_view name)
 {
-  const auto file = std::ranges::find(HavenWinterFiles(), name, &HavenWinterFile::name);
+  const auto file = std::ranges::find(HavenWinterFiles(), name, &HavenThemeFile::name);
   return file == HavenWinterFiles().end() ? std::span<const uint8_t>() : file->bytes;
 }
 
@@ -425,17 +390,17 @@ unity::Mesh* HavenMesh(const HavenThemeMesh& mesh)
     const bool tree = mesh.mesh.starts_with("model_pb_env_tree");
     const bool pit = mesh.mesh.starts_with("model_pb_ground_crystal");
     switch (haven_theme.style) {
-      case HavenStyle::Fall: file = tree ? "maple.mesh" : "pumpkin.mesh"; break;
-      case HavenStyle::Spring: file = tree || pit ? "sakura.mesh" : "blossom.mesh"; break;
-      case HavenStyle::Summer: file = tree ? "palm.mesh" : "pool.mesh"; break;
-      case HavenStyle::Stargate: return CreateHavenMesh({});
+      case HavenStyle::kFall: file = tree ? "maple.mesh" : "pumpkin.mesh"; break;
+      case HavenStyle::kSpring: file = tree || pit ? "sakura.mesh" : "blossom.mesh"; break;
+      case HavenStyle::kSummer: file = tree ? "palm.mesh" : "pool.mesh"; break;
+      case HavenStyle::kStargate: return CreateHavenMesh({});
       default: break;
     }
     auto model = ReadHavenThemeModel(HavenFileBytes(file));
     if (!model)
       return nullptr;
-    const float size = mesh.scale * (haven_theme.style == HavenStyle::Winter ? 1.f :
-                                     tree ? 1.65f : haven_theme.style == HavenStyle::Summer ? 2.0f : 1.4f);
+    const float size = mesh.scale * (haven_theme.style == HavenStyle::kWinter ? 1.f :
+                                     tree ? 1.65f : haven_theme.style == HavenStyle::kSummer ? 2.0f : 1.4f);
     for (auto& [x, y, z] : model->positions) {
       x = x * size + mesh.x;
       y = y * size;
@@ -563,217 +528,6 @@ std::string HavenMaterialName(unity::Material* material)
   auto name = AsciiStrToLower(material->Name());
   name.resize(std::min(name.size(), name.find(" (instance)")));
   return name;
-}
-
-// --- Painted snow ---
-
-// Where the game's asset cache may be: where Unity says, or else around its default for the platform.
-std::vector<std::filesystem::path> HavenCaches()
-{
-  using unity::Application;
-  std::vector<std::filesystem::path> caches{File::FromUtf8(unity::Caching::DefaultPath()),
-                                            File::FromUtf8(Application::TemporaryCachePath())};
-#if _WIN32
-  // The cache is in a folder of LocalLow/Unity named after the company and product, though not to the letter. The
-  // player's data is in LocalLow/<company>/<product>.
-  caches.push_back(File::FromUtf8(Application::PersistentDataPath()).parent_path().parent_path() / "Unity");
-#else
-  if (const char* home = std::getenv("HOME"))
-    caches.push_back(std::filesystem::path(home) / "Library/Caches" / Application::Identifier());
-#endif
-  return caches;
-}
-
-// Looks for bundles in the first cache that has any.
-std::shared_ptr<const HavenSnowPainter> FindHavenPainter(const std::vector<std::filesystem::path>& caches)
-{
-  for (const auto& place : caches)
-    for (const auto& cache : FindHavenCaches(place))
-      if (auto painter = std::make_shared<const HavenSnowPainter>(cache); !painter->Names().empty())
-        return painter;
-  return nullptr;
-}
-
-void SearchHavenBundles(HavenPainting& painting, std::unique_lock<std::mutex>& lock)
-{
-  std::shared_ptr<const HavenSnowPainter> painter;
-  std::vector<std::string>                names;
-  lock.unlock();
-  try {
-    painter = FindHavenPainter(painting.caches);
-    if (painter)
-      names = painter->Names();
-  } catch (const std::exception& error) {
-    spdlog::warn("[HavenTheme] cannot look for the game's textures: {}", error.what());
-  }
-  lock.lock();
-  if (!painting.scanned && names.empty()) {
-    std::string places;
-    for (const auto& cache : painting.caches) {
-      // Without what comes before, which names the player's account.
-      const auto text = (cache.parent_path().filename() / cache.filename()).generic_u8string();
-      places += fmt::format("{}\"{}\"", places.empty() ? "" : ", ", std::string(text.begin(), text.end()));
-    }
-    spdlog::warn("[HavenTheme] no snow on buildings and roads yet: the game's downloaded textures are not in {}",
-                 places);
-  }
-  painting.painter = std::move(painter);
-  painting.names   = {names.begin(), names.end()};
-  painting.scanned = true;
-  for (const auto& name : painting.failed)
-    painting.names.erase(name);
-}
-
-void PaintNextHavenTexture(HavenPainting& painting, std::unique_lock<std::mutex>& lock)
-{
-  const auto name = std::move(painting.wanted.front());
-  painting.wanted.pop_front();
-  // Another thread may have painted it along with one that belongs with it.
-  if (painting.claimed.contains(name) || !painting.names.contains(name))
-    return;
-  const auto painter  = painting.painter;
-  const auto together = painter->Together(name);
-  painting.claimed.insert(together.begin(), together.end());
-  std::vector<std::pair<std::string, HavenThemeImage>> images;
-  lock.unlock();
-  try {
-    images = painter->Paint(name);
-  } catch (const std::exception& error) {
-    spdlog::warn("[HavenTheme] no snow on {}: {}", name, error.what());
-  }
-  lock.lock();
-  for (const auto& other : together)
-    if (std::ranges::find(images, other, &std::pair<std::string, HavenThemeImage>::first) == images.end()) {
-      painting.failed.insert(other);
-      painting.names.erase(other);
-    }
-  for (auto& [painted, image] : images)
-    painting.done.insert_or_assign(painted, std::move(image));
-}
-
-// A painting thread. It never touches the game.
-void RunHavenPainting(std::shared_ptr<HavenPainting> painting)
-{
-  std::unique_lock lock(painting->mutex);
-  while (true) {
-    painting->changed.wait(
-        lock, [&] { return painting->stop || painting->scan || (painting->scanned && !painting->wanted.empty()); });
-    if (painting->stop)
-      return;
-    ++painting->busy;
-    if (std::exchange(painting->scan, false)) {
-      const bool first = !painting->scanned;
-      SearchHavenBundles(*painting, lock);
-      painting->changed.notify_all();
-      if (first) {
-        // Not counted as busy: a painting that needs this waits for it anyway.
-        --painting->busy;
-        lock.unlock();
-        HavenSnowPainter::Warm();
-        lock.lock();
-        continue;
-      }
-    } else {
-      PaintNextHavenTexture(*painting, lock);
-    }
-    --painting->busy;
-  }
-}
-
-void StartHavenPainting()
-{
-  haven_theme.painting         = std::make_shared<HavenPainting>();
-  haven_theme.painting->caches = HavenCaches();
-  // Half the processor at most, and no more than is worth the memory.
-  const auto threads = std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
-  for (unsigned i = 0; i < threads; ++i)
-    std::thread(RunHavenPainting, haven_theme.painting).detach();
-}
-
-void StopHavenPainting()
-{
-  if (!haven_theme.painting)
-    return;
-  {
-    const std::lock_guard lock(haven_theme.painting->mutex);
-    haven_theme.painting->stop = true;
-  }
-  haven_theme.painting->changed.notify_all();
-  haven_theme.painting.reset();
-}
-
-// Turns what has been painted into textures: a few at a time, or all of it behind the loading screen.
-void CollectHavenPaintings(bool loading)
-{
-  constexpr size_t                                     kMost = 8;
-  std::vector<std::pair<std::string, HavenThemeImage>> images;
-  {
-    // The game downloads a building when it first shows it, which may be after the search for bundles.
-    static Throttle       throttle(std::chrono::seconds(20));
-    const std::lock_guard lock(haven_theme.painting->mutex);
-    if (haven_theme.search && (throttle.Due() || loading)) {
-      haven_theme.search         = false;
-      haven_theme.painting->scan = true;
-      haven_theme.painting->changed.notify_one();
-    }
-    auto& done = haven_theme.painting->done;
-    while (!done.empty() && (loading || images.size() < kMost)) {
-      auto first = done.extract(done.begin());
-      images.emplace_back(first.key(), std::move(first.mapped()));
-    }
-  }
-  for (const auto& [name, image] : images)
-    KeptHavenAsset<unity::Texture2D>(haven_theme.painted[name], [&] {
-      return unity::Texture2D::FromDxt(image.width, image.height, image.alpha, image.data.data(), image.data.size());
-    });
-}
-
-// Whether the game's texture `name` can wear painted snow, or may turn out to. Asks for it the first time.
-bool WantHavenPainting(const std::string& name)
-{
-  auto&                 painting = *haven_theme.painting;
-  const std::lock_guard lock(painting.mutex);
-  if (!painting.scanned)
-    return true;
-  if (painting.names.contains(name)) {
-    if (haven_theme.painted.try_emplace(name).second) {
-      painting.wanted.push_back(name);
-      painting.changed.notify_one();
-    }
-    return true;
-  }
-  // Every building has a number. Other textures are simply not among those that get snow.
-  constexpr std::string_view kBuilding = "texture_pb_";
-  if (name.starts_with(kBuilding) && name.size() > kBuilding.size() && name[kBuilding.size()] >= '0'
-      && name[kBuilding.size()] <= '9' && haven_theme.missed.insert(name).second)
-    haven_theme.search = true;
-  return false;
-}
-
-// Puts painted snow on a material. Whether it has some, or may get some once it is painted.
-bool PaintHavenMaterial(unity::Material* material)
-{
-  bool painted = false;
-  for (const std::string_view property : {"_MainTex", "_MSAETex"}) {
-    auto* current = HavenSwapCurrent(material, property);
-    if (!unity::Alive(current))
-      continue;
-    // The theme's own textures have no name. Swapping one for itself notes a material that the game copied.
-    if (std::ranges::any_of(haven_theme.swaps,
-                            [&](const HavenThemeSwap& swap) { return swap.replacement.Get() == current; })) {
-      SwapHavenAsset(material, property, current);
-      painted = true;
-      continue;
-    }
-    const auto name = AsciiStrToLower(current->Name());
-    if (!WantHavenPainting(name))
-      continue;
-    painted = true;
-    if (const auto found = haven_theme.painted.find(name); found != haven_theme.painted.end())
-      if (auto* texture = found->second.Get<unity::Texture2D>(); unity::Alive(texture))
-        SwapHavenAsset(material, property, texture);
-  }
-  return painted;
 }
 
 // --- Applying ---
@@ -971,10 +725,10 @@ void MountGate(unity::Transform* t, GateAnimation& instance)
 void DecorateHaven(unity::Renderer* renderer, std::string_view name, unity::Material* source)
 {
   const auto style = haven_theme.style;
-  const bool city = style == HavenStyle::Stargate && name == "mat_pb_ground";
+  const bool city = style == HavenStyle::kStargate && name == "mat_pb_ground";
   const bool garden = name == "mat_pb_env_mushroom" &&
-                      (style == HavenStyle::Fall || style == HavenStyle::Spring || style == HavenStyle::Summer);
-  const bool leaves = style == HavenStyle::Fall && (name.contains("asphalt") ||
+                      (style == HavenStyle::kFall || style == HavenStyle::kSpring || style == HavenStyle::kSummer);
+  const bool leaves = style == HavenStyle::kFall && (name.contains("asphalt") ||
       (name.starts_with("mat_pb_2") && !name.ends_with("_veg") && !name.ends_with("_mask")));
   if (!city && !leaves && !garden)
     return;
@@ -991,8 +745,8 @@ void DecorateHaven(unity::Renderer* renderer, std::string_view name, unity::Mate
     const auto at = object->transform()->localPosition();
     const int seed = static_cast<int>(std::abs(at.x*17.f + at.z*31.f));
     const bool grove = seed%4 == 0;
-    const auto file = style == HavenStyle::Spring ? (grove ? "sakura.mesh" : "petalbed.mesh") :
-                      style == HavenStyle::Summer ? (grove ? "palm.mesh" : "tropicalbed.mesh") :
+    const auto file = style == HavenStyle::kSpring ? (grove ? "sakura.mesh" : "petalbed.mesh") :
+                      style == HavenStyle::kSummer ? (grove ? "palm.mesh" : "tropicalbed.mesh") :
                                                     (grove ? "maple.mesh" : "autumnbed.mesh");
     auto* material = OceanMaterial(haven_theme.garden,nullptr,"palette.png");
     if (auto* shrub = OceanPart(object->transform(),file,material)) {
@@ -1055,9 +809,9 @@ void ApplySeasonMaterial(unity::Material* material, const std::string& name, con
   if (name == "mat_pb_ground")
     return; // Preserve the native terrain texture and its baked shadows.
   if (name == "cloud_2x2_soft_ab") {
-    const auto tint = style == HavenStyle::Stargate ? unity::Vector4{2.8f,2.8f,2.8f,.095f} :
-                      style == HavenStyle::Fall ? unity::Vector4{4.f,3.8f,.3f,.21f} :
-                      style == HavenStyle::Spring ? unity::Vector4{4.f,4.f,2.f,.20f} :
+    const auto tint = style == HavenStyle::kStargate ? unity::Vector4{2.8f,2.8f,2.8f,.095f} :
+                      style == HavenStyle::kFall ? unity::Vector4{4.f,3.8f,.3f,.21f} :
+                      style == HavenStyle::kSpring ? unity::Vector4{4.f,4.f,2.f,.20f} :
                       unity::Vector4{2.f,5.f,2.f,.14f};
     const HavenThemeValue mist[] = {HavenVector("_TintColor", tint)};
     RepaintHavenMaterial(material, name, {name, mist, {}, {}});
@@ -1078,7 +832,7 @@ void ApplySeasonMaterial(unity::Material* material, const std::string& name, con
 
 void ApplyHavenThemeTo(unity::Renderer* renderer, std::unordered_map<unity::Material*, bool>& painted)
 {
-  if (haven_theme.style == HavenStyle::Stargate) {
+  if (haven_theme.style == HavenStyle::kStargate) {
     auto* object = renderer->gameObject();
     auto* filter = object ? object->GetComponent<unity::MeshFilter>() : nullptr;
     auto* mesh = filter ? filter->sharedMesh() : nullptr;
@@ -1099,9 +853,8 @@ void ApplyHavenThemeTo(unity::Renderer* renderer, std::unordered_map<unity::Mate
     const bool  known = theme != std::end(kHavenThemeMaterials);
     // Many objects share a material.
     const auto [seen, first] = painted.try_emplace(material, false);
-    if (!haven_theme.painting)
-      DecorateHaven(renderer, name, material);
-    if (haven_theme.style == HavenStyle::Stargate) {
+    DecorateHaven(renderer, name, material);
+    if (haven_theme.style == HavenStyle::kStargate) {
       if (name == "mat_pb_water") {
         auto* filter = renderer->gameObject()->GetComponent<unity::MeshFilter>();
         if (filter && unity::Alive(filter->sharedMesh()) && filter->sharedMesh()->Name() == "Plane")
@@ -1116,9 +869,7 @@ void ApplyHavenThemeTo(unity::Renderer* renderer, std::unordered_map<unity::Mate
         renderer->Set<"enabled">(false);
       }
     }
-    if (haven_theme.painting && first && (!known || theme->unpainted))
-      seen->second = PaintHavenMaterial(material);
-    if (!known || seen->second)
+    if (!known)
       continue;
     if (!theme->meshes.empty()) {
       auto* object = renderer->gameObject();
@@ -1131,16 +882,8 @@ void ApplyHavenThemeTo(unity::Renderer* renderer, std::unordered_map<unity::Mate
           SwapHavenAsset(filter, "", replacement);
       }
     }
-    if (!first)
-      continue;
-    if (!haven_theme.painting) {
+    if (first)
       ApplySeasonMaterial(material, name, *theme);
-      continue;
-    }
-    RepaintHavenMaterial(material, name, *theme);
-    for (const auto& [property, file] : theme->textures)
-      if (auto* replacement = HavenTexture(file))
-        SwapHavenAsset(material, property, replacement);
   }
 }
 
@@ -1155,10 +898,10 @@ unity::Renderer* HavenFogRenderer()
 // Puts the theme on what the Haven has loaded so far. Whether nothing is left to paint for that.
 bool ApplyHavenTheme(unity::GameObject* root, bool loading)
 {
+  if (haven_theme.painted)
+    return painted_haven::ApplyHavenTheme(root, loading);
   PruneHavenTheme();
   std::erase_if(haven_theme.decor, [](auto& item) { return !unity::Alive(item.second.Get()); });
-  if (haven_theme.painting)
-    CollectHavenPaintings(loading);
   std::unordered_map<unity::Material*, bool> painted;
   for (auto* renderer : il2cpp::Items(root->GetComponentsInChildren<unity::Renderer>(true)))
     if (renderer)
@@ -1166,11 +909,6 @@ bool ApplyHavenTheme(unity::GameObject* root, bool loading)
   if (auto* fog = HavenFogRenderer())
     ApplyHavenThemeTo(fog, painted);
 
-  if (haven_theme.painting) {
-    const std::lock_guard lock(haven_theme.painting->mutex);
-    if (haven_theme.search || !haven_theme.painting->Settled())
-      return false;
-  }
   if (haven_theme.swaps.size() > haven_theme.reported_swaps) {
     haven_theme.reported_swaps = haven_theme.swaps.size();
     const auto meshes          = std::ranges::count(haven_theme.swaps, std::string_view(), &HavenThemeSwap::property);
@@ -2440,11 +2178,11 @@ void CreateHavenStorm(unity::Transform* camera, unity::Material* fog, unity::Tex
 void UpdateHavenSnow()
 {
   const auto style = haven_theme.style;
-  if (style == HavenStyle::Summer || style == HavenStyle::Stargate)
+  if (style == HavenStyle::kSummer || style == HavenStyle::kStargate)
     return;
-  auto* snowfall = HavenTexture(style == HavenStyle::Fall ? "fallair.png" :
-                                style == HavenStyle::Spring ? "springair.png" : "snowfall.dds");
-  auto* snowstorm = style == HavenStyle::Winter ? HavenTexture("snowstorm.dds") : nullptr;
+  auto* snowfall = HavenTexture(style == HavenStyle::kFall ? "fallair.png" :
+                                style == HavenStyle::kSpring ? "springair.png" : "snowfall.dds");
+  auto* snowstorm = style == HavenStyle::kWinter ? HavenTexture("snowstorm.dds") : nullptr;
   auto* camera    = snowfall || snowstorm ? HavenCamera() : nullptr;
   auto* component = camera ? camera->As<unity::Component>() : nullptr;
   auto* transform = component ? component->transform() : nullptr;
@@ -2530,7 +2268,6 @@ void ClearHavenTheme()
     unity::Destroy(haven_theme.garden.Get());
   if (haven_theme.palette.Get())
     unity::Destroy(haven_theme.palette.Get());
-  StopHavenPainting();
   ClearHavenSnow();
   PruneHavenTheme();
   for (const auto& repaint : haven_theme.repaints)
@@ -2545,8 +2282,6 @@ void ClearHavenTheme()
   }
   for (const auto& [file, texture] : haven_theme.textures)
     unity::Destroy(texture.Get());
-  for (const auto& [name, texture] : haven_theme.painted)
-    unity::Destroy(texture.Get());
   for (const auto& [row, mesh] : haven_theme.meshes)
     unity::Destroy(mesh.Get());
   haven_theme = {};
@@ -2559,12 +2294,9 @@ bool FollowHavenThemeSetting()
   if (style != haven_theme.style) {
     ClearHavenTheme();
     haven_theme.style = style;
-    haven_theme.on = style != HavenStyle::Default;
-    spdlog::info("[HavenTheme] restored original visuals; selected {}", static_cast<int>(style));
-    if (style == HavenStyle::Winter)
-      StartHavenPainting();
+    haven_theme.painted = painted_haven::FollowHavenThemeSetting();
   }
-  return haven_theme.on;
+  return style != HavenStyle::kDefault;
 }
 
 // --- Loading screen ---
@@ -2727,10 +2459,11 @@ void FollowHavenMusic(bool active)
 void HavenThemeFrame()
 {
   const bool enabled = FollowHavenThemeSetting();
-  FollowHavenMusic(haven_theme.style == HavenStyle::Stargate && Hub::CurrentSection() == SectionID::Starbase_Planetary);
+  FollowHavenMusic(haven_theme.style == HavenStyle::kStargate && Hub::CurrentSection() == SectionID::Starbase_Planetary);
   static bool inside = false;
   if (Hub::CurrentSection() != SectionID::Starbase_Planetary) {
     if (inside) ResetDecorations();
+    if (haven_theme.painted) painted_haven::WeatherFrame(false, false);
     RefreshPlacementButtons();
     inside = false;
     if (haven_snow.camera.Get())
@@ -2743,10 +2476,13 @@ void HavenThemeFrame()
   if (enabled && refresh) {
     if (auto* root = PlanetaryStarbaseManager::Visuals())
       ApplyHavenTheme(root, false);
-    UpdateHavenSnow();
+    if (!haven_theme.painted) UpdateHavenSnow();
   }
   inside = true;
-  if (enabled) MoveHavenSnow();
+  if (haven_theme.painted)
+    painted_haven::WeatherFrame(true, refresh);
+  else if (enabled)
+    MoveHavenSnow();
   auto& local = haven_theme.local;
   const bool hadMenu = local.editing || local.selection.index >= 0;
   GatePlacementFrame(refresh);

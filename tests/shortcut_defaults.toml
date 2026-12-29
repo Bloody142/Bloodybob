@@ -1,6 +1,7 @@
 # Default bindings before the action registry rewrite.
 
 [always]
+raid_calculator = "K"
 move_up = "W | UP"
 move_down = "S | DOWN"
 move_left = "A | LEFT"
@@ -111,5 +112,4 @@ show_alliance_armada = "CTRL-'"
 show_lookup = "L"
 
 [experimental]
-raid_calculator = "K"
 cycle_mining_preview = "V | MOUSE2"

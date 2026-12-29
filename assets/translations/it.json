@@ -31,6 +31,9 @@
   },
   "values": {
     "winter": "Inverno",
+    "borg": "Borg",
+    "bioluminescent": "Bioluminescente",
+    "desert": "Deserto",
     "on": "Attivo",
     "off": "Disattivato",
     "none": "Nessuno",

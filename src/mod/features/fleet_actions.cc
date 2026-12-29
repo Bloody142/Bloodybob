@@ -1036,7 +1036,7 @@ void ReadRaidAbility(FleetPlayerData* fleet, CalculatorShip& ship, bool reaver, 
   ship.final_override = raid::Override(Config::Get().ui.raid_percent_by_dock, ship.dock);
   ship.reaver = reaver;
   auto* model = fleet->Ship();
-  ship.key = model && model->Id() ? std::to_string(model->Id()) : fmt::format("dock{}-{}", ship.dock, fleet->HullId());
+  ship.key = model && model->ID() ? std::to_string(model->ID()) : fmt::format("dock{}-{}", ship.dock, fleet->HullId());
   for (auto* bonus : il2cpp::Items(model ? model->ShipBonuses() : nullptr)) {
     if (!bonus)
       continue;
@@ -1077,7 +1077,7 @@ void ReadRaidAbility(FleetPlayerData* fleet, CalculatorShip& ship, bool reaver, 
   }
 
   auto* manager = model ? ForbiddenTechManager::Instance() : nullptr;
-  auto* slots = manager ? manager->ActiveShipTechSlots(model->Id()) : nullptr;
+  auto* slots = manager ? manager->ActiveShipTechSlots(model->ID()) : nullptr;
   for (auto* slot : il2cpp::Items(slots)) {
     if (!slot || slot->SlotSpecId() != (reaver ? EntitySlot::kChaosTechSlot : EntitySlot::kForbiddenTechSlot))
       continue;

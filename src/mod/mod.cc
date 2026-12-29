@@ -157,6 +157,7 @@ constexpr const Feature* kFeatures[] = {
     // game_config.cc
     &kGameConfigOverrides,
     // haven.cc
+    &kHavenRoads,
     &kHavenZoom,
     &kHavenHistory,
     &kHavenBuildingName,

@@ -143,7 +143,7 @@ constexpr uint8_t flora3[] = {
 };
 // clang-format on
 
-constexpr HavenWinterFile kHavenWinterFiles[] = {
+constexpr HavenThemeFile kHavenWinterFiles[] = {
     {"christmas_tree.dds", kChristmasTreeDds},
     {"christmas_tree_1.mesh", kChristmasTree1Mesh},
     {"christmas_tree_2.mesh", kChristmasTree2Mesh},
@@ -192,5 +192,5 @@ constexpr HavenWinterFile kHavenWinterFiles[] = {
 };
 } // namespace
 
-std::span<const HavenWinterFile> HavenWinterFiles()
+std::span<const HavenThemeFile> HavenWinterFiles()
 { return kHavenWinterFiles; }

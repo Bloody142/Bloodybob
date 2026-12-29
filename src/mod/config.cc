@@ -89,6 +89,17 @@ constexpr Choice<MissionHudVisibility> kHudVisibility[] = {
     {"", MissionHudVisibility::kAuto},
 };
 
+constexpr Choice<HavenStyle> kHavenStyles[] = {{"default", HavenStyle::kDefault},
+                                               {"winter", HavenStyle::kWinter},
+                                               {"borg", HavenStyle::kBorg},
+                                               {"bioluminescent", HavenStyle::kBioluminescent},
+                                               {"desert", HavenStyle::kDesert},
+                                               {"fall", HavenStyle::kFall},
+                                               {"summer", HavenStyle::kSummer},
+                                               {"spring", HavenStyle::kSpring},
+                                               {"stargate", HavenStyle::kStargate},
+                                               {"halloween", HavenStyle::kFall}};
+
 constexpr Choice<InstantWarpConfirmation> kInstantWarp[] = {
     {"none", InstantWarpConfirmation::kNone},  {"warp", InstantWarpConfirmation::kWarp},
     {"jump", InstantWarpConfirmation::kJump},  {"left", InstantWarpConfirmation::kWarp},
@@ -893,11 +904,13 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   r.Read("graphics", "ui_scale_ship", g.ui_scale_ship);
   r.Read("graphics", "ui_scale_viewer", g.ui_scale_viewer);
   r.Read("graphics", "zoom", g.zoom);
-  static constexpr Choice<HavenStyle> themes[] = {
-      {"default", HavenStyle::Default}, {"winter", HavenStyle::Winter}, {"fall", HavenStyle::Fall},
-      {"summer", HavenStyle::Summer}, {"spring", HavenStyle::Spring}, {"stargate", HavenStyle::Stargate},
-      {"halloween", HavenStyle::Fall}, {"", HavenStyle::Default}};
-  r.Choose("graphics", "haven_theme", g.haven_theme, themes);
+  // Before there were several themes, winter had a switch of its own.
+  if (!r.Node("graphics", "haven_theme") && r.Node("graphics", "use_haven_winter_theme")) {
+    bool winter = false;
+    r.ReadRenamed("graphics", "haven_theme", "use_haven_winter_theme", winter);
+    g.haven_theme = winter ? HavenStyle::kWinter : HavenStyle::kDefault;
+  }
+  r.Choose("graphics", "haven_theme", g.haven_theme, kHavenStyles);
   r.ReadValid("graphics", "haven_zoom", g.haven_zoom, [](float v) { return std::isfinite(v) && v >= 0.0f; });
   r.ReadValid("graphics", "interior_zoom_scale", g.interior_zoom_scale,
               [](float v) { return std::isfinite(v) && v >= 1.0f; });

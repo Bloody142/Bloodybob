@@ -28,7 +28,7 @@ inline Inventory* SkinInventory(FleetService* fleets)
 
 inline Skin* ShipSkin(FleetService* fleets, InventoryItem* item)
 {
-  auto* specs = fleets->Get<"_specService", SpecService*>();
+  auto* specs = fleets->SpecService();
   const auto id = item ? item->Get<"RefId", int64_t>() : 0;
   return specs && id ? specs->Call<"GetCosmetic", Skin*>(id) : nullptr;
 }
@@ -55,7 +55,7 @@ struct RefitSpec : il2cpp::Object {
 };
 
 inline SpecService* ResearchSpecs(FleetService* fleets)
-{ return fleets->Get<"_specService", SpecService*>(); }
+{ return fleets->SpecService(); }
 
 inline il2cpp::List<RefitTree*>* ResearchTrees(SpecService* specs)
 { return specs->Call<"GetResearchTreeSpecs", il2cpp::List<RefitTree*>*>(); }
@@ -77,42 +77,18 @@ inline Skin* CosmeticReward(SpecService* specs, InventoryItem* item)
   return id ? specs->Call<"GetCosmetic", Skin*>(id) : nullptr;
 }
 
-struct BuffSpec : il2cpp::Object {
-  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "BuffSpec">;
-
-  il2cpp::List<HullSpec*>* Hulls()
-  { return Get<"HullSpecs", il2cpp::List<HullSpec*>*>(); }
-  il2cpp::List<int64_t>* Conditions()
-  { return Get<"ConditionCodes", il2cpp::List<int64_t>*>(); }
-  std::string ArtName()
-  {
-    auto* refs = Get<"IdRefs", IdRefs*>();
-    return refs ? il2cpp::ToUtf8(refs->Get<"ArtFileReference", Il2CppString*>()) : std::string{};
-  }
-
-  int64_t ModifierCode()
-  { return Get<"ModifierCode", int64_t>(); }
-};
-
-struct BuffService : il2cpp::Object {
-  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "BuffService">;
-
-  il2cpp::List<BuffData*>* UserBuffs()
-  { return Call<"GetAllActiveUserBuffs", il2cpp::List<BuffData*>*>(); }
-};
-
 inline BuffSpec* CombatScavengerSpec(FleetService* fleets)
 {
   // Use the known Orion Cargo Transporter raid effect as a reference for the modifier code.
-  auto* specs = fleets->Get<"_specService", SpecService*>();
-  return specs ? specs->Call<"GetBuffSpec", BuffSpec*>(int64_t{3403048050}, true) : nullptr;
+  auto* specs = fleets->SpecService();
+  return specs ? specs->GetBuffSpec(3403048050LL) : nullptr;
 }
 
 inline BuffSpec* Spec(BuffData* buff)
 { return buff->Get<"Spec", BuffSpec*>(); }
 
 inline BuffService* UserBuffService(FleetService* fleets)
-{ return fleets->Get<"_buffService", BuffService*>(); }
+{ return fleets->BuffService(); }
 
 struct CommanderManager : MonoSingleton<CommanderManager> {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.FleetCommander", "FleetCommanderManager">;

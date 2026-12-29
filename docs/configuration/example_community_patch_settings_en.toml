@@ -161,7 +161,7 @@ save_settings = false
 #  <[===========================================================================================================================]>
 
 [graphics]
-# default, winter, fall, summer, spring, stargate
+# default, winter, borg, bioluminescent, desert, fall, summer, spring, stargate
 # Your Haven, any theme: Deploy > Decoration > Stargate, click the ground, then Accept.
 # Click a placed gate to select or remove it. Drag it after selection, then Accept or Cancel.
 # Rotate appears only during placement or movement. Rotation is local.
@@ -398,7 +398,7 @@ havenbuildingnamehooks = true
 # Enable Haven help-history ordering hooks.
 havenhistoryhooks = true
 
-# Enable the hook that keeps the loading screen until the Haven's roads and winter theme are ready.
+# Enable the hook that keeps the loading screen until the Haven's roads and theme are ready.
 haventhemeloadinghooks = true
 
 # Enable Haven zoom hooks.

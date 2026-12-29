@@ -500,6 +500,18 @@ struct BuffSpec : il2cpp::Object {
   { return Get<"RankedBuffValues", il2cpp::List<double>*>(); }
   il2cpp::List<float>* RankedValues()
   { return Get<"RankedValues", il2cpp::List<float>*>(); }
+  il2cpp::List<HullSpec*>* Hulls()
+  { return Get<"HullSpecs", il2cpp::List<HullSpec*>*>(); }
+  il2cpp::List<int64_t>* Conditions()
+  { return Get<"ConditionCodes", il2cpp::List<int64_t>*>(); }
+  std::string ArtName()
+  {
+    auto* refs = Get<"IdRefs", IdRefs*>();
+    return refs ? il2cpp::ToUtf8(refs->Get<"ArtFileReference", Il2CppString*>()) : std::string{};
+  }
+
+  int64_t ModifierCode()
+  { return Get<"ModifierCode", int64_t>(); }
 };
 
 // A standing buff on a fleet, from its officers, research, tech and the like.
@@ -527,6 +539,8 @@ struct BuffService : il2cpp::Object {
     BuffData* buff = nullptr;
     return Call<"TryGetCurrentActiveUserBuff", bool>(buff_id, std::ref(buff)) ? buff : nullptr;
   }
+  il2cpp::List<BuffData*>* UserBuffs()
+  { return Call<"GetAllActiveUserBuffs", il2cpp::List<BuffData*>*>(); }
 };
 
 struct ResourceSpec;

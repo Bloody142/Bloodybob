@@ -31,6 +31,9 @@
   },
   "values": {
     "winter": "겨울",
+    "borg": "보그",
+    "bioluminescent": "생물 발광",
+    "desert": "사막",
     "on": "켜짐",
     "off": "꺼짐",
     "none": "없음",

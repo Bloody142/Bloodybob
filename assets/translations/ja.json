@@ -31,6 +31,9 @@
   },
   "values": {
     "winter": "冬",
+    "borg": "ボーグ",
+    "bioluminescent": "生物発光",
+    "desert": "砂漠",
     "on": "オン",
     "off": "オフ",
     "none": "なし",
