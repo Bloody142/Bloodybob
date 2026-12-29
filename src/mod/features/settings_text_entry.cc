@@ -81,10 +81,13 @@ void TextEntryClick(std::string_view pressed)
 
 // --- Content ---
 
-unity::TMP_InputField* AddTextEntryInput(unity::Transform* parent, il2cpp::Object* font)
+} // namespace
+
+unity::TMP_InputField* AddDialogInput(unity::Transform* parent, il2cpp::Object* font, unity::Vector2 size,
+                                      unity::Vector2 position, float point_size)
 {
-  constexpr unity::Vector2 kText{kModDialogWidth - 30.0f, 48.0f};
-  auto*                    object = AddDialogPart(parent, "Input", {kModDialogWidth, 64.0f}, {0.0f, -42.0f});
+  const unity::Vector2 kText{size.x - std::min(30.0f, size.x * 0.1f), size.y - size.y * 0.25f};
+  auto* object = AddDialogPart(parent, "Input", size, position);
   if (!object)
     return nullptr;
   // The box looks for its parts when it is enabled.
@@ -94,7 +97,7 @@ unity::TMP_InputField* AddTextEntryInput(unity::Transform* parent, il2cpp::Objec
   if (!area || !area->AddComponent<unity::RectMask2D>())
     return nullptr;
   auto* text =
-      AddDialogText(area->transform(), "Text", font, 25.0f, kText, {0.0f, 0.0f}, unity::TMP_Text::Alignment::Left);
+      AddDialogText(area->transform(), "Text", font, point_size, kText, {0.0f, 0.0f}, unity::TMP_Text::Alignment::Left);
   auto* input = text ? object->AddComponent<unity::TMP_InputField>() : nullptr;
   if (!input)
     return nullptr;
@@ -103,16 +106,18 @@ unity::TMP_InputField* AddTextEntryInput(unity::Transform* parent, il2cpp::Objec
   input->SetTextViewport(area->GetComponent<unity::RectTransform>());
   input->SetTextComponent(text);
   input->SetFontAsset(font);
-  input->SetPointSize(25.0f);
+  input->SetPointSize(point_size);
   input->SetRichText(false);
   input->SetCaretColor({0.92f, 0.94f, 0.96f, 1.0f});
   object->SetActive(true);
   return input;
 }
 
+namespace
+{
 bool BuildTextEntry(unity::Transform* body, il2cpp::Object* font)
 {
-  auto* input  = AddTextEntryInput(body, font);
+  auto* input  = AddDialogInput(body, font, {kModDialogWidth, 64.0f}, {0.0f, -42.0f}, 25.0f);
   auto* status = AddDialogText(body, "Status", font, 22.0f, {kModDialogWidth, 60.0f}, {0.0f, -124.0f},
                                unity::TMP_Text::Alignment::Top);
   if (!input || !status)

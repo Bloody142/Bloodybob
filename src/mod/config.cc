@@ -1001,6 +1001,14 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
     std::string path;
   };
   std::vector<ShipOverrideSetting> ship_override_settings;
+  struct ShipOverrideScaleSetting
+  {
+    size_t      line;
+    size_t      column;
+    std::string selector;
+    float       scale;
+  };
+  std::vector<ShipOverrideScaleSetting> ship_override_scale_settings;
   struct ShipOverrideRotationSetting
   {
     size_t               line;
@@ -1011,9 +1019,24 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
   std::vector<ShipOverrideRotationSetting> ship_override_rotation_settings;
   if (const auto* graphics_table = file["graphics"].as_table()) {
     constexpr std::string_view prefix = "ship_override_";
+    constexpr std::string_view scale_prefix = "ship_override_scale_";
     constexpr std::string_view rotation_prefix = "ship_override_rotation_";
     for (const auto& [key, node] : *graphics_table) {
       const auto name = key.str();
+      if (name.starts_with(scale_prefix)) {
+        const auto scale = node.value<double>();
+        const auto selector = name.substr(scale_prefix.size());
+        if (!scale || !std::isfinite(*scale) || *scale <= 0.0 || *scale > 100.0 || selector.empty()) {
+          spdlog::warn("invalid config value graphics.{}: expected a ship name and a scale multiplier in (0, 100]",
+                       name);
+          continue;
+        }
+        const auto position = node.source().begin;
+        ship_override_scale_settings.push_back(
+            {position.line, position.column, std::string(selector), static_cast<float>(*scale)});
+        r.EffectiveSection("graphics").insert_or_assign(name, *scale);
+        continue;
+      }
       if (name.starts_with(rotation_prefix)) {
         const auto* values = node.as_array();
         std::array<float, 3> rotation{};
@@ -1077,8 +1100,27 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
       ++rotation;
     }
   }
+  std::ranges::sort(ship_override_scale_settings, [](const auto& left, const auto& right) {
+    return std::tie(left.line, left.column) < std::tie(right.line, right.column);
+  });
+  for (auto scale = ship_override_scale_settings.begin(); scale != ship_override_scale_settings.end();) {
+    const auto normalized_scale = normalize_selector(scale->selector);
+    const bool has_model_override = std::ranges::any_of(ship_override_settings, [&](const auto& ship_override) {
+      return normalize_selector(ship_override.selector) == normalized_scale;
+    });
+    if (!has_model_override) {
+      spdlog::warn("config graphics.ship_override_scale_{} is ignored: no ship_override_{} setting is configured",
+                   scale->selector, scale->selector);
+      r.EffectiveSection("graphics").erase("ship_override_scale_" + scale->selector);
+      scale = ship_override_scale_settings.erase(scale);
+    } else {
+      ++scale;
+    }
+  }
   for (auto& setting : ship_override_settings)
     g.ship_model_overrides.emplace_back(std::move(setting.selector), std::move(setting.path));
+  for (auto& setting : ship_override_scale_settings)
+    g.ship_model_override_scales.emplace_back(std::move(setting.selector), setting.scale);
   std::ranges::sort(ship_override_rotation_settings, [](const auto& left, const auto& right) {
     return std::tie(left.line, left.column) < std::tie(right.line, right.column);
   });
@@ -1179,8 +1221,12 @@ void Config::Read(const toml::table& file, toml::table& effective, bool log_valu
     u.orbit_galaxy_button = *shortcut ? OrbitGalaxyButton::kMod : OrbitGalaxyButton::kGame;
   }
   r.Choose("ui", "orbit_galaxy_button", u.orbit_galaxy_button, kOrbitGalaxyButton);
-  r.Read("ui", "orbit_system_restore_view", u.orbit_system_restore_view);
+  r.ReadRenamed("ui", "orbit_system_restore_view", "orbit_menu_restore_view", u.orbit_system_restore_view);
   r.Read("ui", "orbit_right_click_restore_view", u.orbit_right_click_restore_view);
+  r.Read("ui", "raid_percent_by_dock", u.raid_percent_by_dock);
+  r.Read("ui", "raid_bonus_overrides", u.raid_bonus_overrides);
+  r.ReadValid("ui", "raid_archives_percent", u.raid_archives_percent,
+              [](float v) { return std::isfinite(v) && v >= 0.0f && v <= 100.0f; });
   r.Read("ui", "orbit_station_interior_first", u.orbit_station_interior_first);
   r.ReadRenamed("ui", "format_cargo_values", "cargo_format", u.format_cargo_values);
   r.Read("ui", "new_cosmetics_first", u.new_cosmetics_first);

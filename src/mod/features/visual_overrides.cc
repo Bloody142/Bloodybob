@@ -35,6 +35,9 @@ constexpr std::string_view kVengeanceModelPrefix = "model_ship_USS_Vengeance";
 constexpr std::string_view kDecalObjectName      = "ModVengeanceLogoDecal";
 constexpr std::string_view kExternalModelName    = "ShipModel";
 constexpr std::string_view kExternalModelMarker  = "ModExternalShipModel";
+constexpr std::string_view kGameModelReferencePrefix = "ship_override_";
+
+std::string NormalizeOfficerSelector(std::string_view value);
 
 struct AssetBundleCreateRequest;
 struct AssetBundleRequest;
@@ -164,6 +167,7 @@ struct ExternalShipBundle
   il2cpp::GcHandle bundle;
   il2cpp::GcHandle prefab_request;
   il2cpp::GcHandle prefab;
+  std::chrono::steady_clock::time_point next_reference_scan{};
 };
 
 std::unordered_map<std::string, std::unique_ptr<ExternalShipBundle>> external_ship_bundles;
@@ -266,6 +270,15 @@ std::array<float, 3> ShipModelOverrideRotationFor(std::string_view selector)
   return {};
 }
 
+float ShipModelOverrideScaleFor(std::string_view selector)
+{
+  const auto normalized_selector = NormalizeOfficerSelector(selector);
+  for (const auto& [configured_selector, scale] : Config::Get().graphics.ship_model_override_scales)
+    if (NormalizeOfficerSelector(configured_selector) == normalized_selector)
+      return scale;
+  return 1.0f;
+}
+
 bool IsSystemViewShip(unity::Transform* transform)
 {
   for (auto* current = transform; unity::Alive(current); current = current->parent()) {
@@ -284,12 +297,33 @@ bool IsWithinTransform(unity::Transform* transform, unity::Transform* root)
   return false;
 }
 
+bool IsExternalShipReplacement(unity::Transform* transform)
+{
+  for (auto* current = transform; unity::Alive(current); current = current->parent()) {
+    auto* object = current->gameObject();
+    if (unity::Alive(object) && object->Name().starts_with(kExternalModelMarker))
+      return true;
+  }
+  return false;
+}
+
+unity::GameObject* ShipVisualCleanupRoot(unity::Transform* model_parent)
+{
+  for (auto* current = model_parent; unity::Alive(current); current = current->parent()) {
+    auto* object = current->gameObject();
+    if (unity::Alive(object) && object->Name().starts_with("prefab_slim_ship_"))
+      return object;
+  }
+  return unity::Alive(model_parent) ? model_parent->gameObject() : nullptr;
+}
+
 void DisableOriginalShipLights(unity::GameObject* source_parent, unity::Transform* replacement_transform)
 {
   if (!unity::Alive(source_parent))
     return;
   for (auto* light : il2cpp::Items(source_parent->GetComponentsInChildren<ShipLight>(true))) {
-    if (!unity::Alive(light) || IsWithinTransform(light->transform(), replacement_transform))
+    if (!unity::Alive(light) || IsWithinTransform(light->transform(), replacement_transform)
+        || IsExternalShipReplacement(light->transform()))
       continue;
     bool already_tracked = false;
     for (const auto& hidden : disabled_original_ship_lights)
@@ -314,7 +348,8 @@ void DisableOriginalShipRenderers(unity::GameObject* source_parent, unity::Trans
     return;
   size_t disabled_count = 0;
   for (auto* renderer : il2cpp::Items(source_parent->GetComponentsInChildren<unity::Renderer>(true))) {
-    if (!unity::Alive(renderer) || IsWithinTransform(renderer->transform(), replacement_transform))
+    if (!unity::Alive(renderer) || IsWithinTransform(renderer->transform(), replacement_transform)
+        || IsExternalShipReplacement(renderer->transform()))
       continue;
     bool already_tracked = false;
     for (const auto& hidden : disabled_original_ship_renderers)
@@ -452,8 +487,81 @@ void FailExternalShipBundle(ExternalShipBundle& bundle, std::string_view reason)
     spdlog::warn("[ShipModelOverride] could not load external model bundle '{}': {}", bundle.path, reason);
 }
 
+bool IsGameModelReference(std::string_view path)
+{ return path.starts_with(kGameModelReferencePrefix); }
+
+void AdvanceGameModelReference(ExternalShipBundle& bundle)
+{
+  if (bundle.state == ExternalShipBundle::State::kReady || bundle.state == ExternalShipBundle::State::kFailed)
+    return;
+  const auto selector = std::string_view(bundle.path).substr(kGameModelReferencePrefix.size());
+  const auto wanted = NormalizeOfficerSelector(selector);
+  if (wanted.empty()) {
+    FailExternalShipBundle(bundle, "model reference must be ship_override_<source name>");
+    return;
+  }
+  const auto now = std::chrono::steady_clock::now();
+  if (now < bundle.next_reference_scan)
+    return;
+  bundle.next_reference_scan = now + std::chrono::seconds(1);
+
+  unity::GameObject* source = nullptr;
+  bool source_is_active = false;
+  for (auto* transform : il2cpp::Items(unity::FindObjectsOfTypeAll<unity::Transform>())) {
+    auto* object = unity::Alive(transform) ? transform->gameObject() : nullptr;
+    if (!unity::Alive(object) || !object->Name().starts_with("model_ship_"))
+      continue;
+    const auto normalized_name = NormalizeOfficerSelector(object->Name());
+    if (normalized_name.find(wanted) == std::string::npos)
+      continue;
+    const bool active = object->activeInHierarchy();
+    if (!source || (active && !source_is_active)) {
+      source = object;
+      source_is_active = active;
+    }
+    if (active)
+      break;
+  }
+  if (!unity::Alive(source)) {
+    if (Config::Get().graphics.ship_visual_debug)
+      spdlog::info("[ShipModelOverride] waiting for in-game source model '{}'", selector);
+    return;
+  }
+
+  auto* source_transform = source->transform();
+  if (!unity::Alive(source_transform)) {
+    FailExternalShipBundle(bundle, "in-game source model has no Transform");
+    return;
+  }
+  const auto source_position = source_transform->localPosition();
+  const auto source_rotation = source_transform->localEulerAngles();
+  const auto source_scale = source_transform->localScale();
+  auto* template_object = unity::Instantiate(source, static_cast<unity::Transform*>(nullptr), false);
+  if (!unity::Alive(template_object)) {
+    FailExternalShipBundle(bundle, "Unity could not clone the in-game source model");
+    return;
+  }
+  const auto template_name = std::string("ModShipModelTemplate_") + std::string(selector);
+  template_object->Set<"name">(il2cpp::NewString(template_name));
+  if (auto* template_transform = template_object->transform(); unity::Alive(template_transform)) {
+    template_transform->SetLocalPosition(source_position);
+    template_transform->SetLocalEulerAngles(source_rotation);
+    template_transform->SetLocalScale(source_scale);
+  }
+  unity::UnityObject::Class::Call<"DontDestroyOnLoad", void(il2cpp::Object*)>(template_object);
+  template_object->SetActive(false);
+  bundle.prefab = il2cpp::GcHandle::Strong(static_cast<Il2CppObject*>(template_object));
+  bundle.state = ExternalShipBundle::State::kReady;
+  spdlog::info("[ShipModelOverride] cached in-game model '{}' as source for '{}' (active={})",
+               source->Name(), selector, source_is_active);
+}
+
 void AdvanceExternalShipBundle(ExternalShipBundle& bundle)
 {
+  if (IsGameModelReference(bundle.path)) {
+    AdvanceGameModelReference(bundle);
+    return;
+  }
   if (bundle.state == ExternalShipBundle::State::kNotStarted) {
     std::error_code error;
     if (!std::filesystem::is_regular_file(File::FromUtf8(bundle.path), error)) {
@@ -582,6 +690,7 @@ void InstallExternalShipModel(unity::Transform* ship_model, const std::pair<std:
                    static_cast<int>(bundle.state));
     return;
   }
+  auto* cleanup_root = ShipVisualCleanupRoot(model_parent);
   const auto marker_name = std::string(kExternalModelMarker) + "_" + model_object->Name();
   const auto track_original = [&] {
     for (const auto& hidden : hidden_original_ship_models)
@@ -603,8 +712,8 @@ void InstallExternalShipModel(unity::Transform* ship_model, const std::pair<std:
     auto* sibling_object = unity::Alive(sibling) ? sibling->gameObject() : nullptr;
     if (sibling != ship_model && unity::Alive(sibling_object) && sibling_object->NameIs(marker_name)) {
       disable_original();
-      DisableOriginalShipLights(model_parent->gameObject(), sibling);
-      DisableOriginalShipRenderers(model_parent->gameObject(), sibling);
+      DisableOriginalShipLights(cleanup_root, sibling);
+      DisableOriginalShipRenderers(cleanup_root, sibling);
       return;
     }
   }
@@ -724,7 +833,9 @@ void InstallExternalShipModel(unity::Transform* ship_model, const std::pair<std:
     FailExternalShipBundle(bundle, "ShipModel prefab has zero-sized renderer bounds");
     return;
   }
-  const float scale = base_width / replacement_width;
+  const float fit_scale = base_width / replacement_width;
+  const float override_scale = ShipModelOverrideScaleFor(override.first);
+  const float scale = fit_scale * override_scale;
   replacement_transform->SetLocalScale({model_scale.x * scale, model_scale.y * scale, model_scale.z * scale});
 
   const auto replacement_world_center = [&] {
@@ -749,14 +860,13 @@ void InstallExternalShipModel(unity::Transform* ship_model, const std::pair<std:
     decal->SetParent(replacement_transform, true);
   model_object->SetActive(false);
   track_original();
-  DisableOriginalShipLights(model_parent->gameObject(), replacement_transform);
-  DisableOriginalShipRenderers(model_parent->gameObject(), replacement_transform);
+  DisableOriginalShipLights(cleanup_root, replacement_transform);
+  DisableOriginalShipRenderers(cleanup_root, replacement_transform);
 
   if (Config::Get().graphics.ship_visual_debug) {
-    auto* parent_object = model_parent->gameObject();
-    auto* lights = unity::Alive(parent_object) ? parent_object->GetComponentsInChildren<ShipLight>(true) : nullptr;
-    spdlog::info("[ShipModelDebug] lights below source parent='{}' count={}",
-                 unity::Alive(parent_object) ? parent_object->Name() : "<none>",
+    auto* lights = unity::Alive(cleanup_root) ? cleanup_root->GetComponentsInChildren<ShipLight>(true) : nullptr;
+    spdlog::info("[ShipModelDebug] lights below visual cleanup root='{}' count={}",
+                 unity::Alive(cleanup_root) ? cleanup_root->Name() : "<none>",
                  lights ? lights->size() : 0);
     for (auto* light : il2cpp::Items(lights)) {
       if (!unity::Alive(light))
@@ -781,9 +891,12 @@ void InstallExternalShipModel(unity::Transform* ship_model, const std::pair<std:
     }
   }
 
-  spdlog::info("[ShipModelOverride] replaced '{}' with sibling model '{}' from '{}' (system_view={}, unlit_materials={}, textured_materials={}, rotation=({:.1f},{:.1f},{:.1f}), uniform scale {:.5f}); disabled original hierarchy",
+  spdlog::info("[ShipModelOverride] replaced '{}' with sibling model '{}' from '{}' "
+               "(system_view={}, unlit_materials={}, textured_materials={}, rotation=({:.1f},{:.1f},{:.1f}), "
+               "fit_scale={:.5f}, override_scale={:.3f}, uniform_scale={:.5f}); disabled original ship visuals under '{}'",
                model_object->Name(), override.first, bundle.path, system_view_ship, unlit_materials, textured_materials,
-               rotation[0], rotation[1], rotation[2], scale);
+               rotation[0], rotation[1], rotation[2], fit_scale, override_scale, scale,
+               unity::Alive(cleanup_root) ? cleanup_root->Name() : "<none>");
 }
 
 void PlaceVengeanceDecal(unity::Transform* model);
@@ -975,8 +1088,12 @@ void WarnOfficerSpriteApplyFailure(unity::Image* image, unity::Sprite* source, u
   if (!unity::Alive(image) || !unity::Alive(replacement) || source == replacement)
     return;
   auto* applied = setter == "sprite" ? image->sprite() : image->overrideSprite();
-  if (applied == replacement)
+  if (applied == replacement) {
+    const auto source_name = SpriteName(source);
+    if (logged_officer_override_redirects.insert(source_name).second)
+      spdlog::info("[OfficerOverride] applied portrait source='{}'", source_name);
     return;
+  }
   const auto source_name = SpriteName(source);
   const auto key = source_name + "\n" + std::string(setter);
   if (warned_officer_sprite_apply_failures.insert(key).second)

@@ -5,6 +5,7 @@
 #include "features/mouse_navigation.h"
 #include "features/notification_audio.h"
 #include "features/private_message_audio.h"
+#include "features/raid.h"
 #include "features/repair_stage.h"
 #include "features/ship_shortcut_hint.h"
 #include "features/station_attack.h"
@@ -1158,6 +1159,93 @@ void Translations()
 
 int main()
 {
+  Check(raid::ReaverRate(10) == 0.00068 && !raid::ReaverRate(0) && !raid::ReaverRate(16), "Matter Array tier");
+  Check(!raid::IsRaidAbility(true, 623173650) && raid::IsRaidAbility(false, 1492898704), "skip Sigma Feast");
+  Check(raid::Orion(7, 35) == 0 && raid::Orion(8, 35) == 0.25 && raid::Orion(12, 60) == 1.5, "Orion unlock");
+  Check(raid::Translocator(6) == 0.125 && raid::Translocator(60) == 0.5, "Translocator by level");
+  Check(raid::Betor(3) == 0.22 && raid::Sloan(10) == 0.25, "rank and skill level");
+  Check(raid::RankedBoost(0.35, 0.5, 0.5, 0) == 0.35 && raid::RankedBoost(35, 50, 0.5, 0) == 0.35,
+        "fraction and percentage points");
+  Check(raid::RankedBoost(2.2, 2.2, 1.5, 0) == 0, "ordinary cargo is already included");
+  const raid::Boosts boosts{.ft = 1.5, .ct = 0.5, .sloan = 0.5, .betor = 0.5};
+  Check(std::abs(boosts.Effective(0.001, false) - 0.0035) < 1e-12, "add Amalgam boosts once");
+  Check(std::abs(boosts.Effective(0.00068, true) - 0.00102) < 1e-12, "only Translocator on Reaver");
+  Check(raid::Boosts{}.Effective(0.001, false) == 0.001, "no bonuses");
+  toml::table archive_settings;
+  const auto profile = Config::Parse({}, archive_settings, false);
+  Check(profile->ui.raid_archives_percent == 100.0f, "test profile Archives percentage");
+  const auto locked = Config::Parse(toml::parse("[ui]\nraid_archives_percent = 0\n"), archive_settings, false);
+  Check(locked->ui.raid_archives_percent == 0.0f, "Archives can be disabled");
+  Check(raid::Percent("0,068", true) == 0.00068 && raid::Percent("150", false) == 1.5,
+        "raid editor supports decimal comma and boosts over 100%");
+  Check(!raid::Percent("", false) && raid::Percent("0", false) == 0 && !raid::Percent("101", true)
+            && !raid::Percent("-1", false) && !raid::Percent("nan", false) && !raid::Percent("1.2.3", false),
+        "raid editor keeps blank and zero distinct and rejects invalid text");
+  const auto entries = raid::ReadEdits("12.FT=150;45.FT=0;12.base=0,068;34.Sloan=bad;12.Extra=100;");
+  Check(entries.size() == 3 && raid::ReadEdits(raid::WriteEdits(entries)) == entries, "separate raid ship edits");
+  Check(raid::CargoOverride("") == 0 && raid::CargoOverride("983629350") == 983629350,
+        "empty restores game capacity and integers override it");
+  Check(!raid::CargoOverride("0") && !raid::CargoOverride("-10") && !raid::CargoOverride("1.2")
+            && !raid::CargoOverride("9223372036854775808"), "reject invalid session cargo");
+  const auto manual = raid::ReadEdits("12.Archives=130;manual.14.Archives=50;");
+  Check(!manual.contains(raid::ManualKey("12", "Archives")) && manual.at(raid::ManualKey("14", "Archives")) == "50"
+            && manual.at("12.Archives") == "130", "old workarounds stay dormant, Setup overrides are per ship");
+  raid::RefitProject refit;
+  refit.Consider(41, 788973117, false);
+  refit.Consider(42, 2274033434LL, true);
+  Check(!refit.Known(), "require both refit identity and matching effect");
+  refit.Consider(43, 1108098126, true);
+  refit.Consider(43, 1108098126, true);
+  Check(refit.Known() && refit.project == 43, "unique refit research");
+  refit.Consider(44, 788973117, true);
+  Check(!refit.Known(), "ambiguous refit research falls back");
+  raid::ArchiveNodes nodes;
+  nodes.Observe(123, 0.2);
+  Check(!nodes.Total(0, 0), "unrelated modifier is not an Archive");
+  nodes.Observe(2274033434LL, 0.2);
+  Check(nodes.Total(0, 0) == 0.2, "first Archive node");
+  nodes.Observe(788973117, 0.3);
+  nodes.Observe(788973117, 0.3);
+  Check(nodes.Total(0, 0) == 0.5 && !nodes.Total(0.3, 0), "middle node and ambiguous refit");
+  Check(nodes.Total(0.3, 0, 788973117) == 0.2 && nodes.Total(0, 0, 1108098126) == 0.5,
+        "identified refit excluded from partial Archives");
+  nodes.Observe(1108098126, 0.3);
+  nodes.Observe(3949412156LL, 0.5);
+  Check(nodes.Total(0.3, 0) == 1.0 && !nodes.Total(0.3, 0.5), "last node and ambiguous Sloan");
+  nodes.Observe(3132957227LL, 0.5);
+  Check(nodes.Total(0.3, 0.5) == 1.0, "all three nodes, no double count");
+  auto archived = boosts;
+  archived.archives = profile->ui.raid_archives_percent / 100.0;
+  Check(std::abs(archived.Effective(0.001, false) - 0.0045) < 1e-12, "Archives adds to Amalgam bonuses once");
+  Check(archived.Effective(0.00068, true) == boosts.Effective(0.00068, true), "Archives excludes Reaver");
+  Check(raid::Calculate(4124419864948LL, 274560000, archived.Effective(0.001, false), 937457800)->special
+            < raid::Calculate(4124419864948LL, 274560000, boosts.Effective(0.001, false), 937457800)->special,
+        "Archives changes the Amalgam switch point");
+  auto assimilated = archived;
+  assimilated.refit = raid::kAssimilatedRefit;
+  Check(std::abs(assimilated.Effective(0.001, false) - 0.0048) < 1e-12, "refit stacks once with Archives");
+  Check(assimilated.Effective(0.00068, true) == boosts.Effective(0.00068, true), "refit excludes Reaver");
+  Check(raid::AssimilatedAmalgam("ASSIMILATED", 12, 12) && raid::AssimilatedAmalgam("ASSIMILATED AMALGAM", 0, 12)
+            && !raid::AssimilatedAmalgam("ASSIMILATED", 13, 12) && !raid::AssimilatedAmalgam("OTHER", 12, 12),
+        "check refit name and hull together");
+  const auto haul = raid::Calculate(115084000000000LL, 278520000, assimilated.Effective(0.001, false), 983629350);
+  Check(haul && haul->next == 552680383104LL, "Amalgam full bonuses and regular hold");
+  const auto switch_plan = raid::Calculate(4124419864948LL, 274560000, 0.001, 937457800);
+  Check(switch_plan && switch_plan->special == 1546 && switch_plan->ordinary == 707, "Amalgam to Vrax");
+  Check(raid::Calculate(429586028, 9090, *raid::ReaverRate(10))->special == 5148, "Reaver Sigma only");
+  Check(raid::Calculate(1000, 50, 0.1, 140)->next == 145, "first haul before switching");
+  Check(raid::Calculate(950, 50, 0.1, 140)->next == 140, "tie haul");
+  Check(raid::Calculate(949, 50, 0.1, 140)->next == 140, "switch now");
+  Check(raid::Calculate(80, 50, 0.1, 140)->next == 80, "last ordinary haul");
+  Check(raid::Calculate(80, 90, 0.1)->next == 80 && !raid::Calculate(0, 90, 0.1)->next, "last Sigma haul");
+  const auto regular = raid::Calculate(1000, 50, 0.1, 140);
+  Check(regular && regular->special == 1 && regular->ordinary == 7, "raid switches after first hit");
+  Check(raid::Calculate(500, 100, 0.2)->special == 4, "Sigma alone");
+  Check(raid::Calculate(950, 50, 0.1, 140)->special == 1, "tie keeps Amalgam");
+  Check(raid::Calculate(280, 50, 0, 140)->ordinary == 2, "immediate switch and exact multiple");
+  Check(raid::Calculate(0, 1, 0)->Total() == 0 && raid::Calculate(1, 2, 0)->Total() == 1, "empty and last hit");
+  Check(!raid::Calculate(1, 0, 0) && !raid::Calculate(1, 1, -1), "invalid raid inputs");
+  Check(raid::Override("1=0.01,3=0.02", 3) == 0.0002 && !raid::Override("1=0.01", 2), "separate dock bonuses");
   ShipHints();
   StringHelpers();
   Timestamps();

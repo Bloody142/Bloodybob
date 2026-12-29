@@ -1,4 +1,45 @@
 {
+  "raid": {
+    "hint": "Blank uses Auto. 0 disables a bonus. ~ marks a fallback.",
+    "range": "Enter a nonnegative percentage. The effective rate cannot exceed 100%.",
+    "save_error": "Could not save raid overrides.",
+    "base": "Base",
+    "ft": "FT",
+    "ct": "CT",
+    "sloan": "Sloan",
+    "betor": "B'Etor",
+    "archives": "Archives",
+    "refit": "Refit",
+    "capacity": "Custom Cargo Capacity",
+    "setup": "Setup",
+    "total": "Total bonus",
+    "sigma": "Sigma",
+    "next_hit": "Next hit",
+    "capacity_error": "Enter a positive whole cargo amount, or clear the field for Auto.",
+    "hold": "Cargo",
+    "next": "Next",
+    "last": "Last scan",
+    "empty": "Depleted",
+    "switch": "Switch now",
+    "track": "RAID",
+    "pin": "Pin preview",
+    "unpin": "Unpin",
+    "reset": "Reset",
+    "missing": "No eligible ship in dock.",
+    "base_rate": "base rate",
+    "switch_ship": "Switch to #{{dock}} {{ship}} for {{hits}} hits",
+    "lower_estimate": "approx.",
+    "ordinary": "Ordinary ship only",
+    "manual": "manual",
+    "estimated": "estimated",
+    "hits": "{{count}} hits",
+    "select": "Select another player's station.",
+    "scan": "Scan the station and try again.",
+    "invalid": "Invalid resource amount.",
+    "unknown": "No recognized raid resources.",
+    "regular": "Regular",
+    "close": "Close"
+  },
   "pages": {
     "mod_settings": "Mod Settings",
     "controls": "Controls",
@@ -1009,6 +1050,10 @@
     "toggle_instant_warp": {
       "label": "Cycle instant warp auto-confirm",
       "help": "Step the instant-warp answer between Ask, Warp and Jump."
+    },
+    "raid_calculator": {
+      "label": "Raid calculator",
+      "help": "Estimate hits for the selected station."
     },
     "cycle_mining_preview": {
       "label": "Cycle occupied node preview",

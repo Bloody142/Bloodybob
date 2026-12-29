@@ -40,7 +40,7 @@ void HoldModDialogKeys(GameSettingsViewController* settings)
 {
   mod_dialog_hold.held = true;
   unity::Key::HoldInput(true);
-  if (auto* back = settings->backButton(); unity::Alive(back)) {
+  if (auto* back = settings ? settings->backButton() : nullptr; unity::Alive(back)) {
     mod_dialog_hold.back         = il2cpp::GcHandle::Weak(back);
     mod_dialog_hold.back_enabled = back->enabled();
     back->SetEnabled(false);
@@ -94,13 +94,14 @@ struct ModDialogPart {
 };
 
 struct ShownModDialog {
+  bool                                  hud = false;
   std::optional<ModDialog>              dialog;
   il2cpp::GcHandle                      settings, context, view;
   std::chrono::steady_clock::time_point opened, close_requested;
   bool                                  filled = false, closing = false, help_requested = false;
   // The box, the area its text scrolls in and its title, while the dialog shows.
   ModDialogPart panel, viewport, title;
-  float         extra = 0.0f;
+  float         extra = 0.0f, extra_width = 0.0f;
   // The texts shown as they are.
   std::vector<il2cpp::GcHandle> texts;
   // The content of the mod's own, the box's grid of buttons with the cells it had, and the buttons below the content.
@@ -296,7 +297,8 @@ void SizeModDialog(MessageBoxViewController* view)
   if (std::abs(extra - shown_mod_dialog.extra) < 0.5f)
     return;
   shown_mod_dialog.extra = extra;
-  panel->SetSizeDelta({shown_mod_dialog.panel.size.x, shown_mod_dialog.panel.size.y + extra});
+  panel->SetSizeDelta({shown_mod_dialog.panel.size.x + shown_mod_dialog.extra_width,
+                       shown_mod_dialog.panel.size.y + extra});
   PlaceModDialogPart(shown_mod_dialog.viewport, extra, extra);
   PlaceModDialogPart(shown_mod_dialog.title, extra, 0.0f);
 }
@@ -439,13 +441,9 @@ void OpenNextModDialog()
 }
 } // namespace
 
-bool OpenModDialog(unity::Component* row, ModDialog dialog)
+static bool OpenGameDialog(GameSettingsViewController* settings, ModDialog dialog)
 {
-  if (!mod_dialogs_ready || ModReloading() || shown_mod_dialog.dialog || mod_dialog_hold.held || !unity::Alive(row))
-    return false;
-  auto* transform = row->transform();
-  auto* settings  = transform ? transform->FindInParents<GameSettingsViewController>() : nullptr;
-  if (!unity::Alive(settings))
+  if (!mod_dialogs_ready || ModReloading() || shown_mod_dialog.dialog || mod_dialog_hold.held)
     return false;
   auto  owner   = il2cpp::GcHandle::Strong(MessageBoxContext::New());
   auto* context = owner.Get<MessageBoxContext>();
@@ -465,12 +463,26 @@ bool OpenModDialog(unity::Component* row, ModDialog dialog)
       two_buttons ? NewModDialogButton(dialog.action_label, GenericButtonContext::Appearance::Primary, false)
                   : nullptr);
   shown_mod_dialog.dialog   = std::move(dialog);
-  shown_mod_dialog.settings = il2cpp::GcHandle::Weak(settings);
+  shown_mod_dialog.hud = !settings;
+  if (settings)
+    shown_mod_dialog.settings = il2cpp::GcHandle::Weak(settings);
   shown_mod_dialog.context  = std::move(owner);
   shown_mod_dialog.opened   = std::chrono::steady_clock::now();
   GameMessageBox::Show(context);
   return true;
 }
+
+bool OpenModDialog(unity::Component* row, ModDialog dialog)
+{
+  if (ModReloading() || !unity::Alive(row))
+    return false;
+  auto* transform = row->transform();
+  auto* settings = transform ? transform->FindInParents<GameSettingsViewController>() : nullptr;
+  return unity::Alive(settings) && OpenGameDialog(settings, std::move(dialog));
+}
+
+bool OpenHudDialog(ModDialog dialog)
+{ return OpenGameDialog(nullptr, std::move(dialog)); }
 
 void CloseModDialog()
 {
@@ -491,10 +503,27 @@ void CloseModDialog()
 bool ModDialogReady()
 {
   if (ModReloading() || !shown_mod_dialog.filled || shown_mod_dialog.closing
-      || !unity::Alive(shown_mod_dialog.settings.Get()))
+      || (!shown_mod_dialog.hud && !unity::Alive(shown_mod_dialog.settings.Get())))
     return false;
   auto* view = OwnedModDialogView(shown_mod_dialog);
   return view && CanvasController::OnScreen(view) && GameMessageBox::IsTopmost(view) && ModDialogKeysReady();
+}
+
+float WidenModDialog(float requested_width)
+{
+  auto& dialog = shown_mod_dialog;
+  auto* view = dialog.view.Get<MessageBoxViewController>();
+  auto* panel = dialog.panel.rect.Get<unity::RectTransform>();
+  auto* body = dialog.body.Get<unity::GameObject>();
+  auto* screen = unity::Alive(view) ? RectOf(view) : nullptr;
+  if (!screen || !unity::Alive(panel) || !unity::Alive(body))
+    return kModDialogWidth;
+  const float room = screen->rect().width - panel->rect().width - 64.0f;
+  dialog.extra_width = std::clamp(requested_width - kModDialogWidth, 0.0f, std::max(0.0f, room));
+  const float width = kModDialogWidth + dialog.extra_width;
+  panel->SetSizeDelta({dialog.panel.size.x + dialog.extra_width, dialog.panel.size.y});
+  body->GetComponent<unity::RectTransform>()->SetSizeDelta({width, 0});
+  return width;
 }
 
 void SetModDialogHeight(float height)
@@ -578,6 +607,10 @@ void ModDialogFrame()
   if (std::exchange(shown_mod_dialog.help_requested, false) && unity::Application::isFocused() && ModDialogReady())
     return ApplyModDialogHelp();
   SizeModDialog(view);
+  if (shown_mod_dialog.dialog->frame && unity::Application::isFocused() && ModDialogReady()) {
+    const auto frame = shown_mod_dialog.dialog->frame;
+    return frame();
+  }
   // Content of its own decides what Escape does.
   if (!shown_mod_dialog.dialog->build && unity::Application::isFocused() && ModDialogReady()
       && unity::Key::Down(unity::KeyCode::Escape))

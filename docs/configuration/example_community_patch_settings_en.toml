@@ -179,6 +179,7 @@ haven_theme = "default"
 # ship_override_vengeance = "D:/custom/ships/venator"
 # Optional Euler adjustment in degrees (X, Y, Z), added on top of the bundle prefab's own rotation.
 # Omit this unless the model needs an extra per-ship adjustment.
+# ship_override_scale_vengeance = 1.0
 # ship_override_rotation_vengeance = [0.0, 0.0, 0.0]
 
 # Test replacing the Vengeance system-view model with the base Borg Cube. Open a Borg Cube in system view first so
@@ -630,6 +631,9 @@ action_view = "V|MOUSE2"
 # Cycle an occupied node, its ship and its cargo. Omit to follow action_view, or use NONE to unbind.
 # Experimental: also needs enable_experimental = true under [control].
 # cycle_mining_preview = "V|MOUSE2"
+
+# Open the raid calculator on a scanned player station. Press again to pin or unpin.
+# raid_calculator = "K"
 
 # Requires Kir'Shara artifact
 toggle_queue = "CTRL-Q"
@@ -1084,6 +1088,20 @@ orbit_right_click_restore_view = false
 # Shift+right-click the bottom-right Orbit button to switch between Exterior and Interior.
 # From other views, open Exterior first (false) or Interior first (true).
 orbit_station_interior_first = false
+
+# Optional effective raid percentages by dock (1-based), e.g. "1=0.01,3=0.015".
+# Clear the entry after changing ships or loadouts to use the ship ability again.
+raid_percent_by_dock = ""
+
+# K > Setup saves percentages for each ship with the manual. prefix.
+# Unprefixed legacy entries are retained but inactive. Reset and Apply restore Auto.
+# Custom Cargo Capacity is session-only and follows the highest-capacity ordinary ship.
+raid_bonus_overrides = ""
+
+# Fallback Independent Archives Combat Scavenger boost for Amalgam in percent.
+# Enter the combined total for unlocked nodes (20 + 30 + 50). Use 0 if locked.
+# A final dock override already includes this boost and the Assimilated Amalgam refit.
+raid_archives_percent = 100.0
 
 # Add a Can build checkbox to hide ship hulls without all required blueprints.
 ship_can_build = true

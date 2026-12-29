@@ -318,6 +318,7 @@ public:
     std::vector<std::pair<std::string, std::string>> officer_overrides;
     // Ordered selector/bundle-path pairs from graphics.ship_override_<Name> settings.
     std::vector<std::pair<std::string, std::string>> ship_model_overrides;
+    std::vector<std::pair<std::string, float>> ship_model_override_scales;
     // Ordered selector/Euler rotation pairs from graphics.ship_override_rotation_<Name> settings.
     std::vector<std::pair<std::string, std::array<float, 3>>> ship_model_override_rotations;
     // Vengeance decal size as a fraction of hull width, and its horizontal offset as fractions of hull width/length.
@@ -427,6 +428,9 @@ public:
     bool orbit_right_click_restore_view = false;
     // Shift+right-click alternates station views. This picks the first view when away from the station.
     bool orbit_station_interior_first = false;
+    std::string raid_percent_by_dock;
+    std::string raid_bonus_overrides;
+    float raid_archives_percent = 100.0f;
     // Abbreviated cargo values use cargo_significant_decimals.
     bool format_cargo_values = true;
     // Lists the avatars, frames and player titles that show the game's "new" marker first on the selection screen.

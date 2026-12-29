@@ -441,8 +441,12 @@ struct HullSpec : il2cpp::Object {
   { return Get<"CrewSlots", il2cpp::List<HullCrewSlot*>*>(); }
 };
 
+struct BuffData;
+
 // IShipModel, read on each ship's runtime class.
 struct ShipModel : il2cpp::Object {
+  il2cpp::List<BuffData*>* ShipBonuses()
+  { return Get<"ShipBonuses", il2cpp::List<BuffData*>*>(); }
   int64_t Id()
   { return Get<"Id", int64_t>(); }
   HullSpec* Hull()
@@ -483,6 +487,11 @@ struct ForbiddenTechSpec : il2cpp::Object {
 
 // A standing buff on a fleet, from its officers, research, tech and the like.
 struct BuffData : il2cpp::Object {
+  double Value()
+  { return Get<"Value", double>(); }
+  double MaxValue()
+  { return Get<"MaxValue", double>(); }
+
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "BuffData">;
 
   int64_t Id()
@@ -720,6 +729,15 @@ using BuffService = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeS
 
 struct IBuffData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit", "IBuffData">;
+
+  double Value()
+  { return Get<"Value", double>(); }
+  double BaseValue()
+  { return Get<"BaseValue", double>(); }
+  bool Percentage()
+  { return Get<"ShowPercentage", bool>(); }
+  int32_t Modifier()
+  { return Get<"ModifierType", int32_t>(); }
 };
 
 struct IBuffComparer : il2cpp::Object {

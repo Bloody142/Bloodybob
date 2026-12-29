@@ -111,4 +111,5 @@ show_alliance_armada = "CTRL-'"
 show_lookup = "L"
 
 [experimental]
+raid_calculator = "K"
 cycle_mining_preview = "V | MOUSE2"

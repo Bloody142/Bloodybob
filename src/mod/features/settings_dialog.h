@@ -38,6 +38,8 @@ struct ModDialog {
   std::function<void(std::string_view id)>                          click;
   // The popup is gone, or never showed.
   std::function<void()> closed;
+  // Optional live preview for custom content, while this dialog owns input.
+  std::function<void()> frame;
 };
 
 inline constexpr float kModDialogWidth = 740.0f;
@@ -45,12 +47,16 @@ inline constexpr float kModDialogWidth = 740.0f;
 // Opens `dialog` over the Settings screen that `row`, a component of one of its rows, is on. False when another is
 // open or the game has no message box.
 bool OpenModDialog(unity::Component* row, ModDialog dialog);
+// Uses the same popup on the map without taking ownership of a Settings back button.
+bool OpenHudDialog(ModDialog dialog);
 // Closes the popup as its X does.
 void CloseModDialog();
 // The content is built and takes keys: those that opened the popup are released.
 bool ModDialogReady();
 // Makes the box fit content `height` high.
 void SetModDialogHeight(float height);
+// During a custom build, widen only this popup to fit available horizontal space.
+float WidenModDialog(float requested_width);
 
 // Looks up what the buttons need from the game. False when a callback cannot be made.
 bool PrepareModDialogs();

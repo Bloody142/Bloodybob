@@ -144,6 +144,7 @@ namespace
       {Action::kToggleAutoConfirmInstantWarp, kTravel, "Cycle instant warp auto-confirm",
        "Step the instant-warp answer between Ask, Warp and Jump."},
 
+      {Action::kRaidCalculator, kPreviews, "Raid calculator", "Estimate hits for the selected station."},
       {Action::kCycleMiningPreview, kPreviews, "Cycle occupied node preview",
        "Step through an occupied mining node, its ship and its cargo. Follows View target details until it has a "
        "setting of its own."},

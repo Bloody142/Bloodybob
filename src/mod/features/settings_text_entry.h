@@ -23,6 +23,10 @@ struct TextEntry {
   std::function<bool(const std::string&)> save;
 };
 
+// A single-line field on a custom dialog.
+unity::TMP_InputField* AddDialogInput(unity::Transform* parent, il2cpp::Object* font, unity::Vector2 size,
+                                      unity::Vector2 position, float point_size);
+
 // Opens the popup over the Settings screen that `row`, a component of one of its rows, is on. False when another is
 // open.
 bool OpenTextEntry(unity::Component* row, TextEntry entry);

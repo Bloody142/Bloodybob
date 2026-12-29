@@ -104,17 +104,25 @@ struct FleetDeployedData : il2cpp::Object {
   { return Field<"_activeBuffs", il2cpp::List<il2cpp::Object*>*>(); }
 };
 
+struct ResourceData;
+
 struct BattleTargetData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "BattleTargetData">;
 
   int64_t TargetID()
   { return Get<"TargetID", int64_t>(); }
+  bool RewardsReady()
+  { return Get<"IsRewardDataReady", bool>() && !Get<"HasScanFailed", bool>(); }
+  il2cpp::List<ResourceData*>* RaidRewards()
+  { return Get<"Rewards", il2cpp::List<ResourceData*>*>(); }
   bool IsStarbase()
   { return Get<"IsStarbase", bool>(); }
   auto TryIsOwnStation()
   { return TryCall<"get_IsOwnStation", bool>(); }
   bool IsValid()
   { return Get<"IsValid", bool>(); }
+  UserProfile* RaidTargetUser()
+  { return Get<"TargetUser", UserProfile*>(); }
   std::string TargetUserID()
   { return il2cpp::ToUtf8(Get<"TargetUserID", Il2CppString*>()); }
   FleetDeployedData* TargetFleetDeployedData()
@@ -427,6 +435,16 @@ struct FleetPlayerData : il2cpp::Object {
   { return Get<"IsDestroyed", bool>(); }
   int32_t DrydockID()
   { return Get<"DrydockID", int32_t>(); }
+  bool SigmaCargo()
+  { return Get<"IsSigmaRaiderCargo", bool>(); }
+  int32_t RaidTier()
+  { return Get<"Tier", int32_t>(); }
+  il2cpp::List<Officer*>* RaidOfficers()
+  { return Get<"FleetOfficers", il2cpp::List<Officer*>*>(); }
+  IBuffData* ShipBuff()
+  { return Get<"ShipBuff", IBuffData*>(); }
+  il2cpp::List<IBuffData*>* RaidBuffs()
+  { return Get<"ActiveBuffs", il2cpp::List<IBuffData*>*>(); }
   float CargoResourceFillLevel()
   { return Get<"CargoResourceFillLevel", float>(); }
   // Named after the property, so the type needs `::` here.
