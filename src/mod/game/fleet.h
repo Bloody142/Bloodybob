@@ -104,7 +104,7 @@ struct FleetDeployedData : il2cpp::Object {
   { return Field<"_activeBuffs", il2cpp::List<il2cpp::Object*>*>(); }
 };
 
-struct ResourceData;
+struct StarbaseData;
 
 struct BattleTargetData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "BattleTargetData">;
@@ -113,8 +113,6 @@ struct BattleTargetData : il2cpp::Object {
   { return Get<"TargetID", int64_t>(); }
   bool RewardsReady()
   { return Get<"IsRewardDataReady", bool>() && !Get<"HasScanFailed", bool>(); }
-  il2cpp::List<ResourceData*>* RaidRewards()
-  { return Get<"Rewards", il2cpp::List<ResourceData*>*>(); }
   bool IsStarbase()
   { return Get<"IsStarbase", bool>(); }
   auto TryIsOwnStation()
@@ -130,6 +128,13 @@ struct BattleTargetData : il2cpp::Object {
   // The battle this is the report of; null for a target that has not been fought.
   BattleResultData* battleResultData()
   { return Field<"BattleResultData", BattleResultData*>(); }
+  bool IsOwnStation()
+  { return Get<"IsOwnStation", bool>(); }
+  StarbaseData* TargetStarbaseData()
+  { return Field<"TargetStarbaseData", StarbaseData*>(); }
+  // The cargo a pre-scan lists.
+  il2cpp::List<ResourceData*>* Rewards()
+  { return Get<"Rewards", il2cpp::List<ResourceData*>*>(); }
 };
 
 enum class FleetState : int32_t {

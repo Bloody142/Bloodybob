@@ -444,6 +444,8 @@ struct HullSpec : il2cpp::Object {
 struct BuffData;
 
 // IShipModel, read on each ship's runtime class.
+struct FleetPlayerData;
+
 struct ShipModel : il2cpp::Object {
   il2cpp::List<BuffData*>* ShipBonuses()
   { return Get<"ShipBonuses", il2cpp::List<BuffData*>*>(); }
@@ -453,13 +455,16 @@ struct ShipModel : il2cpp::Object {
   { return Get<"Hull", HullSpec*>(); }
   float HullDamage()
   { return Get<"HullDamage", float>(); }
-};
-
-struct FleetService : il2cpp::Object {
-  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "FleetService">;
-
-  ShipModel* GetShip(int64_t ship_id)
-  { return Call<"GetShip", ShipModel*>(ship_id); }
+  // The ship screens and requests are typed IShip/IShipModel and may hand back any implementer, so these resolve on
+  // the object's own runtime class.
+  // PlayerShipData, which the ship upgrade screen holds, names its id Id; the other implementers name it ID.
+  int64_t ID()
+  { return HasMethod<int64_t()>("get_Id") ? Get<"Id", int64_t>() : Get<"ID", int64_t>(); }
+  int32_t Level()
+  { return Get<"Level", int32_t>(); }
+  // The fleet the ship is in, or null.
+  FleetPlayerData* Fleet()
+  { return Get<"Fleet", FleetPlayerData*>(); }
 };
 
 // One tier of a forbidden or chaos tech, with the buffs a ship carries while the tech is fitted at that tier.
@@ -485,10 +490,20 @@ struct ForbiddenTechSpec : il2cpp::Object {
   { return Get<"Tiers", il2cpp::List<ForbiddenTechTier*>*>(); }
 };
 
+// What a buff does, at each of its ranks.
+struct BuffSpec : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "BuffSpec">;
+
+  // The value by rank, the first rank first; in RankedValues for a buff that has no doubles. RepeatedFields, which
+  // list like a List.
+  il2cpp::List<double>* RankedBuffValues()
+  { return Get<"RankedBuffValues", il2cpp::List<double>*>(); }
+  il2cpp::List<float>* RankedValues()
+  { return Get<"RankedValues", il2cpp::List<float>*>(); }
+};
+
 // A standing buff on a fleet, from its officers, research, tech and the like.
 struct BuffData : il2cpp::Object {
-  double Value()
-  { return Get<"Value", double>(); }
   double MaxValue()
   { return Get<"MaxValue", double>(); }
 
@@ -496,16 +511,56 @@ struct BuffData : il2cpp::Object {
 
   int64_t Id()
   { return Get<"Id", int64_t>(); }
+  // The value at its rank.
+  double Value()
+  { return Get<"Value", double>(); }
+  bool HasExpired()
+  { return Get<"HasExpired", bool>(); }
 };
+
+struct BuffService : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "BuffService">;
+
+  // A buff the player has in effect, or null.
+  BuffData* ActiveUserBuff(int64_t buff_id)
+  {
+    BuffData* buff = nullptr;
+    return Call<"TryGetCurrentActiveUserBuff", bool>(buff_id, std::ref(buff)) ? buff : nullptr;
+  }
+};
+
+struct ResourceSpec;
 
 struct SpecService : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "SpecService">;
 
   HullSpec* GetHull(int64_t hullId)
   { return Call<"GetHull", HullSpec*>(hullId); }
+  // Quiet about an id it does not know, for which it returns null.
+  BuffSpec* GetBuffSpec(int64_t buff_id)
+  { return Call<"GetBuffSpec", BuffSpec*>(buff_id, true); }
+  ResourceSpec* GetResourceSpec(int64_t resource_id)
+  { return Call<"GetResourceSpec", ResourceSpec*>(resource_id); }
+  // The cargo hold of the ship's components, without bonuses.
+  float GetCargoMax(ShipModel* ship)
+  { return Call<"GetCargoMax", float>(ship); }
   // An IList<ForbiddenTechSpec>, a RepeatedField at runtime.
   il2cpp::List<ForbiddenTechSpec*>* GetForbiddenTechSpecs()
   { return Call<"GetForbiddenTechSpecs", il2cpp::List<ForbiddenTechSpec*>*>(); }
+};
+
+struct FleetService : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "FleetService">;
+
+  ShipModel* GetShip(int64_t ship_id)
+  { return Call<"GetShip", ShipModel*>(ship_id); }
+  // Every ship of a hull the player owns, docked or not.
+  il2cpp::List<ShipModel*>* GetPlayerShipsByHullId(int64_t hull_id)
+  { return Call<"GetPlayerShipsByHullId", il2cpp::List<ShipModel*>*>(hull_id); }
+  ::SpecService* SpecService()
+  { return Get<"_specService", ::SpecService*>(); }
+  ::BuffService* BuffService()
+  { return Get<"_buffService", ::BuffService*>(); }
 };
 
 struct UserProfile : il2cpp::Object {
@@ -650,6 +705,18 @@ struct ResourceSpec : il2cpp::Object {
   { return Field<"idRefs_", IdRefs*>(); }
 };
 
+// An amount of a resource, such as a line of a target's cargo.
+struct ResourceData : il2cpp::Object {
+  using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "ResourceData">;
+
+  int64_t ID()
+  { return Get<"ID", int64_t>(); }
+  int64_t Amount()
+  { return Get<"Amount", int64_t>(); }
+  ResourceSpec* Spec()
+  { return Get<"Spec", ResourceSpec*>(); }
+};
+
 struct ForbiddenTech : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "ForbiddenTech">;
 
@@ -657,6 +724,11 @@ struct ForbiddenTech : il2cpp::Object {
   { return Get<"ForbiddenTechSpec", ::ForbiddenTechSpec*>(); }
   int64_t Id()
   { return Get<"Id", int64_t>(); }
+  int32_t Tier()
+  { return Get<"Tier", int32_t>(); }
+  // The buffs each tier adds, at the tech's level.
+  il2cpp::Array<il2cpp::Array<BuffData*>*>* BuffsByTier()
+  { return Get<"BuffsByTier", il2cpp::Array<il2cpp::Array<BuffData*>*>*>(); }
 };
 
 struct ForbiddenTechSlotParams : il2cpp::Object {
@@ -725,7 +797,6 @@ using CargoProgressData =
     il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Models", "CargoProgressData">;
 
 // Works out which buffs apply. The hooks only pass the buff types through.
-using BuffService = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit.PrimeServer.Services", "BuffService">;
 
 struct IBuffData : il2cpp::Object {
   using Class = il2cpp::Class<"Digit.Client.PrimeLib.Runtime", "Digit", "IBuffData">;

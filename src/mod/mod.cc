@@ -193,6 +193,8 @@ constexpr const Feature* kFeatures[] = {
     &kCanBuildFilter,
     &kOfficerHideMax,
     &kTechSearch,
+    // raid_preview.cc
+    &kRaidPreview,
     // settings.cc
     &kModSettings,
     &kShortcutsEntry,

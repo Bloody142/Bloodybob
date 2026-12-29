@@ -7,6 +7,7 @@
 #include "features/features.h"
 #include "features/occupied_node_cycle.h"
 #include "features/raid.h"
+#include "features/raid_preview.h"
 #include "features/repair_stage.h"
 #include "features/game_language.h"
 #include "features/settings_dialog.h"
@@ -766,7 +767,7 @@ std::string MiningResourceName(ResourceData* resource)
 // Session-only override. Resolve the real highest-capacity ship before substituting the hold.
 int64_t raid_session_capacity = 0;
 
-struct RaidShip {
+struct CalculatorShip {
   int dock = 0;
   int64_t hull_id = 0, game_cargo = 0;
   int64_t cargo = 0;
@@ -786,9 +787,9 @@ struct RaidShip {
 };
 
 struct RaidLoadout {
-  RaidShip ordinary;
-  std::vector<RaidShip> amalgams;
-  std::vector<RaidShip> reavers;
+  CalculatorShip ordinary;
+  std::vector<CalculatorShip> amalgams;
+  std::vector<CalculatorShip> reavers;
 };
 
 // Match only account-wide effects with the same modifier as the Orion raid ability.
@@ -905,7 +906,7 @@ void RefitLookupFrame()
   }
 }
 
-void ReadAccountBonuses(RaidShip& ship)
+void ReadAccountBonuses(CalculatorShip& ship)
 {
   const auto& scan = refit_lookup;
   const auto& nodes = ship.nodes;
@@ -1029,7 +1030,7 @@ std::optional<double> SloanRaidBoost(int64_t& effect_id)
   return raid::Sloan(level);
 }
 
-void ReadRaidAbility(FleetPlayerData* fleet, RaidShip& ship, bool reaver, std::optional<double> sloan,
+void ReadRaidAbility(FleetPlayerData* fleet, CalculatorShip& ship, bool reaver, std::optional<double> sloan,
                      int64_t sloan_id)
 {
   ship.final_override = raid::Override(Config::Get().ui.raid_percent_by_dock, ship.dock);
@@ -1129,7 +1130,7 @@ RaidLoadout RaidFleets()
     auto* hold = fleet->CargoHoldData();
     auto* progress = hold ? hold->CurrentCargo() : nullptr;
     const double capacity = progress ? progress->MaxValue() : 0;
-    RaidShip ship;
+    CalculatorShip ship;
     ship.dock = i + 1;
     ship.selected = selected && selected->Index() == fleet->Index();
     ship.name = fleet->DisplayName();
@@ -1166,10 +1167,10 @@ std::span<const std::string_view> RaidLabels(bool reaver)
   return raid_labels;
 }
 
-std::string RaidKey(const RaidShip& ship, size_t index)
+std::string RaidKey(const CalculatorShip& ship, size_t index)
 { return raid::ManualKey(ship.key, index == 0 ? "base" : RaidLabels(ship.reaver)[index]); }
 
-bool SetRaidRate(RaidShip& ship, const raid::Edits& edits)
+bool SetRaidRate(CalculatorShip& ship, const raid::Edits& edits)
 {
   auto rates = ship.automatic;
   ship.manual = false;
@@ -1210,7 +1211,7 @@ bool SetRaidRate(RaidShip& ship, const raid::Edits& edits)
 struct RaidSection {
   int64_t amount = 0;
   bool reaver = false;
-  RaidShip ship, normal;
+  CalculatorShip ship, normal;
 };
 
 std::string RaidAmount(int64_t amount)
@@ -1262,10 +1263,10 @@ std::string RaidSummary(const RaidSection& section, bool compact = false, bool o
   return text;
 }
 
-RaidSection PickRaidSection(int64_t amount, std::vector<RaidShip>& ships, const RaidShip& normal, bool reaver,
+RaidSection PickRaidSection(int64_t amount, std::vector<CalculatorShip>& ships, const CalculatorShip& normal, bool reaver,
                             const raid::Edits& edits)
 {
-  const RaidShip* best = nullptr;
+  const CalculatorShip* best = nullptr;
   raid::Plan plan;
   for (auto& ship : ships) {
     if (!SetRaidRate(ship, edits) || !ship.rate)
@@ -1280,7 +1281,7 @@ RaidSection PickRaidSection(int64_t amount, std::vector<RaidShip>& ships, const 
   }
   if (!best && !ships.empty())
     best = &ships.front();
-  return {amount, reaver, best ? *best : RaidShip{}, normal};
+  return {amount, reaver, best ? *best : CalculatorShip{}, normal};
 }
 
 struct RaidPreview {
@@ -1327,25 +1328,19 @@ BattleTargetData* RaidStation()
 
 std::string RaidBalances(BattleTargetData* station, int64_t& regular, int64_t& sigma)
 {
-  auto* rewards = station->RewardsReady() ? station->RaidRewards() : nullptr;
+  auto* rewards = station->RewardsReady() ? station->Rewards() : nullptr;
   if (!rewards || rewards->Count() <= 0)
     return std::string(Translate("Scan the station and try again."));
   bool recognized = false;
   for (auto* item : *rewards) {
     if (!item)
       continue;
-    auto* spec = item->Spec();
-    const auto key = NormalizeShipName(MiningResourceName(item) + " " +
-        (spec ? il2cpp::ToUtf8(spec->resourceId()) + " " + il2cpp::ToUtf8(spec->name()) : ""));
-    const auto amount = item->Amount();
-    if (!key.contains("PARSTEEL") && !key.contains("PARSTAHL") && !key.contains("TRITANIUM")
-        && !key.contains("DILITHIUM"))
+    const auto kind = RaidResourceKind(item->ID());
+    if (!kind)
       continue;
     recognized = true;
-    const auto id = item->ID();
-    const bool is_sigma = id == 4275314946LL || id == 733419347 || id == 1734940706
-                          || key.contains("SIGMA") || key.contains("Σ");
-    auto& balance = is_sigma ? sigma : regular;
+    const auto amount = item->Amount();
+    auto& balance = *kind == 1 ? sigma : regular;
     if (amount < 0 || amount > INT64_MAX - balance)
       return std::string(Translate("Invalid resource amount."));
     balance += amount;
@@ -1477,7 +1472,7 @@ void RaidPlate(unity::Transform* parent, unity::Vector2 size, unity::Vector2 pos
 }
 
 // Reuse a loaded ship tile or the fleet bar sprite. Never copy a widget or change its selector.
-unity::Sprite* RaidIcon(const RaidShip& ship)
+unity::Sprite* RaidIcon(const CalculatorShip& ship)
 {
   auto sprite = [](unity::Image* image) -> unity::Sprite* {
     if (!unity::Alive(image))
@@ -1511,7 +1506,7 @@ unity::Sprite* RaidIcon(const RaidShip& ship)
   return nullptr;
 }
 
-void RaidBadge(unity::Transform* parent, const RaidShip& ship, float x, float y, unity::Color accent, bool ordinary)
+void RaidBadge(unity::Transform* parent, const CalculatorShip& ship, float x, float y, unity::Color accent, bool ordinary)
 {
   RaidPlate(parent, {54, 50}, {x, y}, {0.045f, 0.125f, 0.18f, 1});
   if (auto* sprite = RaidIcon(ship)) {
