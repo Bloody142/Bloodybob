@@ -25,10 +25,15 @@ int main()
   assert(orbit::Arrange(0).spots.empty());
   for (int count = 1; count <= 20; ++count)
     CheckLayout(count, orbit::Arrange(count));
-  // Home alone below ops 51, and with Haven from there on, inside the ring of the other four views.
+  // Until the Iconian Gateway is ready, center Home on the inner ring without leaving a gap for Haven.
   for (int inner = 1; inner <= 2; ++inner) {
     const auto views = orbit::Arrange(inner + 4, inner);
     CheckLayout(inner + 4, views);
+    const auto home = views.spots.front();
+    if (inner == 1)
+      assert(std::abs(home.x - home.y) < 0.1f);
+    else
+      assert(home.y > home.x && views.spots[1].x > views.spots[1].y);
     for (int i = 0; i < inner + 4; ++i)
       assert(std::abs(Radius(views.spots[i]) - Radius(views.spots[i < inner ? 0 : inner])) < 0.1f);
     assert(Radius(views.spots[inner]) - Radius(views.spots[0]) > 128.0f);

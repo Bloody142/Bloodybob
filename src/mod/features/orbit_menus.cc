@@ -13,8 +13,8 @@
 #include "shortcuts.h"
 
 #include "game/app.h"
+#include "game/fleet.h"
 #include "game/hud.h"
-#include "game/server.h"
 #include "game/settings.h"
 #include "game/ui.h"
 
@@ -76,14 +76,9 @@ struct OrbitItem {
   const char* game_button = nullptr;
   // The view it opens, which cannot be opened again from itself.
   std::optional<SectionID> view = std::nullopt;
-  // The Operations level it shows from.
-  int32_t min_ops_level = 0;
   // It sits on a ring of its own nearest the corner. These come first in their list.
   bool inner = false;
 };
-
-// The Operations level that unlocks the Haven.
-constexpr int32_t kOrbitHavenOpsLevel = 51;
 
 // The game names its corner buttons by the section they open. The other texts are the titles of the screens.
 constexpr OrbitItem kOrbitShortcuts[] = {
@@ -107,7 +102,6 @@ constexpr OrbitItem kOrbitViews[] = {
      std::nullopt,
      nullptr,
      std::nullopt,
-     0,
      true},
     // A name, which the game has no button or title for.
     {{nullptr, nullptr, "HAVEN"},
@@ -115,7 +109,6 @@ constexpr OrbitItem kOrbitViews[] = {
      Action::kShowHaven,
      nullptr,
      SectionID::Starbase_Planetary,
-     kOrbitHavenOpsLevel,
      true},
     {{"section_-934817094", "thumb_buttons", "SYSTEM"},
      OrbitIcon::System,
@@ -247,7 +240,7 @@ std::string OrbitWarpWords(InstantWarpConfirmation answer)
                           : answer == InstantWarpConfirmation::kJump ? kOrbitWarpJump
                                                                      : kOrbitWarpWarp);
   // The game's word for a ship in warp ends in a colon, for the time that follows it.
-  for (const std::string_view end : {" ", ":", "：", "\u00a0", " "})
+  for (const std::string_view end : {" ", ":", "ï¼š", "\u00a0", " "})
     if (state.ends_with(end))
       state.resize(state.size() - end.size());
   const auto item = std::ranges::find(kOrbitShortcuts, Action::kToggleAutoConfirmInstantWarp, &OrbitItem::action);
@@ -577,17 +570,13 @@ void ShowOrbitQueue(OrbitMenu& menu)
       fmt::format("{}: {}", OrbitWords(item->label), OrbitWords(on ? kOrbitOn : kOrbitOff)));
 }
 
-// Shows the buttons the player's Operations level has unlocked, and makes room for just those. Read on each opening,
-// since the level can rise, or load after the corner is built.
+// Recheck on each opening so a newly built Gateway gets a slot without rebuilding the HUD.
 void ShowOrbitUnlocked(OrbitMenu& menu)
 {
-  auto* manager = UserProfileManager::Existing();
-  auto* profile = manager ? manager->GetLocalUserProfile() : nullptr;
-  int   shown   = 0;
-  int   inner   = 0;
+  int shown = 0;
+  int inner = 0;
   for (size_t i = 0; i < menu.items.size(); ++i) {
-    const int32_t needed   = menu.items[i].min_ops_level;
-    const bool    unlocked = needed == 0 || (profile && profile->Level() >= needed);
+    const bool unlocked = menu.items[i].action != Action::kShowHaven || PlanetaryBaseManager::HavenReady();
     menu.buttons[i].rect.Get<unity::RectTransform>()->gameObject()->SetActive(unlocked);
     shown += unlocked;
     inner += unlocked && menu.items[i].inner;

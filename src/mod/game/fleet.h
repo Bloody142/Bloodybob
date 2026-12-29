@@ -690,6 +690,13 @@ struct ShipTileWidget : Widget<FleetPlayerData> {
 struct PlanetaryBaseManager : MonoSingleton<PlanetaryBaseManager> {
   using Class = il2cpp::Class<"Assembly-CSharp", "Digit.Prime.PlanetaryBase", "PlanetaryBaseManager">;
 
+  // Check the Iconian Gateway without showing the locked-building message while opening Orbit.
+  static bool HavenReady()
+  {
+    auto* manager = Existing();
+    return manager && manager->Call<"IsPlanetaryBaseCenterReady", bool>(false);
+  }
+
   static void ViewOwnHaven()
   {
     auto* manager  = Instance();
